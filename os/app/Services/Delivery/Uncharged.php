@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\PurchaseAllocation;
 use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Services\Items\Supplies;
 use App\Services\Purchases\Allocations;
 use DomainException;
 use Illuminate\Support\Collection;
@@ -137,6 +138,10 @@ final class Uncharged
                     self::STOCK => ['not_used' => true],
                     default => [],
                 });
+
+                if ($decision === self::CHARGE) {
+                    app(Supplies::class)->rememberPrice($item);
+                }
             } else {
                 $allocation = PurchaseAllocation::query()->where('service_order_id', $order->id)->findOrFail($line['id']);
                 $relinked = $allocation->orderItem;

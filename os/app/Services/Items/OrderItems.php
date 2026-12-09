@@ -82,6 +82,7 @@ final class OrderItems
             AuditLog::record($order, 'item.updated', null, ['item' => $item->id] + $changes);
 
             if ($item->is_supply) {
+                app(Supplies::class)->rememberPrice($item);
                 app(Supplies::class)->rebalance($order);
             }
 

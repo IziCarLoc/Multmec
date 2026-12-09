@@ -275,6 +275,24 @@ final class Supplies
         return $item;
     }
 
+    /**
+     * O atendimento pôs o preço num insumo da OS e o catálogo ainda não tinha preço: o catálogo guarda esse valor
+     * para as próximas OS (o gestor pode mudar em Ajustes > Insumos). Preço que já existe no catálogo não muda aqui.
+     */
+    public function rememberPrice(OrderItem $item): void
+    {
+        if (! $item->is_supply || $item->supply_item_id === null || $item->price_cents === null) {
+            return;
+        }
+
+        $supply = SupplyItem::query()->whereKey($item->supply_item_id)->whereNull('price_cents')->first();
+
+        if ($supply !== null) {
+            $supply->update(['price_cents' => (int) $item->price_cents, 'needs_review' => false]);
+            AuditLog::record($supply, 'supply.priced_from_order', null, ['item' => $supply->description, 'os' => $item->service_order_id, 'preco' => (int) $item->price_cents]);
+        }
+    }
+
     public function toggle(SupplyItem $item, User $by): SupplyItem
     {
         $this->assertGestor($by);

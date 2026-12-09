@@ -108,6 +108,24 @@ class SuppliesTest extends TestCase
         $this->assertFalse($item->fresh()->needs_pricing);
     }
 
+    public function test_preco_que_o_atendimento_poe_na_os_fica_guardado_no_catalogo_que_estava_sem_preco(): void
+    {
+        $order = $this->order(Stage::EmExecucao);
+        $supply = SupplyItem::create(['description' => 'Abraçadeira de teste', 'unit' => 'un', 'needs_review' => true]);
+        $item = $this->supplies()->use($order, $supply, 2, $this->robson);
+
+        app(OrderItems::class)->update($item, ['price_cents' => 1200], $this->giovana);
+
+        $this->assertSame(1200, (int) $supply->fresh()->price_cents);
+        $this->assertFalse($this->supplies()->use($order, $supply->fresh(), 1, $this->robson)->needs_pricing);
+
+        // Preço que o catálogo já tem não muda por causa de uma OS.
+        $oil = $this->oil();
+        $other = $this->supplies()->use($order, $oil, 1, $this->robson);
+        app(OrderItems::class)->update($other, ['price_cents' => 9900], $this->giovana);
+        $this->assertSame(4500, (int) $oil->fresh()->price_cents);
+    }
+
     public function test_fora_da_lista_entra_com_texto_e_fica_a_precificar(): void
     {
         $order = $this->order(Stage::EmExecucao);

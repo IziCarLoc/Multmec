@@ -13,8 +13,8 @@ return [
     'izi_whatsapp' => null,
 
     // Data de virada (AAAA-MM-DD): dali para frente tudo é lançado no sistema e os relatórios de fechamento só
-    // contam a partir dela. Em branco = ainda não definida (o Gabriel define em Ajustes).
-    'cutover_date' => null,
+    // contam a partir dela. O Gabriel definiu a virada do mês, 1º de janeiro de 2027 (muda em Ajustes > Regras).
+    'cutover_date' => '2027-01-01',
 
     // WhatsApp da oficina que aparece para o cliente no link do orçamento ("Falar com a oficina").
     // Em branco = usa o telefone da unidade.
