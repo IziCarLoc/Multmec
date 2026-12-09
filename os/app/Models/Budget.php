@@ -62,6 +62,7 @@ class Budget extends Model
         'non_original_authorized',
         'refusal_reason',
         'diagnosis_fee_cents',
+        'replaced_parts_wanted',
     ];
 
     protected function casts(): array
@@ -79,6 +80,7 @@ class Budget extends Model
             'sent_at' => 'datetime',
             'decided_at' => 'datetime',
             'non_original_authorized' => 'boolean',
+            'replaced_parts_wanted' => 'boolean',
             'diagnosis_fee_cents' => 'integer',
         ];
     }

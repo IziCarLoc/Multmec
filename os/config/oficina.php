@@ -12,6 +12,10 @@ return [
     'izi_customer_name' => 'Izi Car Locadora',
     'izi_whatsapp' => null,
 
+    // WhatsApp da oficina que aparece para o cliente no link do orçamento ("Falar com a oficina").
+    // Em branco = usa o telefone da unidade.
+    'workshop_whatsapp' => null,
+
     // Validade do orçamento em dias, contada do recebimento pelo cliente (CDC art. 40, §1º).
     'budget_validity_days' => 10,
 

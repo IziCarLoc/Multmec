@@ -2,14 +2,20 @@
 
 namespace Tests\Feature\Orders;
 
+use App\Enums\MediaKind;
 use App\Enums\Stage;
 use App\Models\Budget;
 use App\Models\OrderItem;
 use App\Models\ServiceOrder;
+use App\Models\Supplier;
 use App\Models\User;
+use App\Services\Budgets\BudgetMedia;
 use App\Services\Budgets\Budgets;
+use App\Services\Media\MediaStore;
 use App\Services\Orders\StageMachine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\Concerns\BuildsOrders;
@@ -155,17 +161,23 @@ class BudgetScreensTest extends TestCase
 
         [$part, $service] = $budget->items->all();
 
+        // Sem caixas de marcar: o cliente aprova tudo ou recusa. Antes, responde sobre as peças trocadas.
         Livewire::test('pages::public.budget', ['token' => $link->token])
-            ->set('approvedItems', [$service->id])
-            ->assertSee('R$ 150,00')
+            ->assertDontSee('type="checkbox" wire:model.live="approvedItems"', false)
+            ->assertSee('Necessário')
+            ->assertSee('Falar com a oficina')
             ->set('signerName', 'Cliente de Teste')
             ->set('signerDocument', self::CPF)
+            ->call('approve')
+            ->assertHasErrors('signerName')
+            ->set('replacedParts', 'sim')
             ->call('approve')
             ->assertSet('answered', 'aprovado')
             ->assertSee('Orçamento aprovado');
 
         $this->assertSame(Stage::Aprovada, $order->fresh()->stage);
-        $this->assertSame([OrderItem::REFUSED, OrderItem::APPROVED], [$part->fresh()->approval, $service->fresh()->approval]);
+        $this->assertSame([OrderItem::APPROVED, OrderItem::APPROVED], [$part->fresh()->approval, $service->fresh()->approval]);
+        $this->assertTrue($budget->fresh()->replaced_parts_wanted);
 
         // Usado: a página só mostra a resposta.
         $this->get('/orcamento/'.$link->token)->assertOk()->assertSee('Orçamento aprovado')->assertDontSee('data-test="aprovar"', false);
@@ -202,8 +214,77 @@ class BudgetScreensTest extends TestCase
             $screen->call('approve');
         }
 
-        $screen->set('signerName', 'Cliente de Teste')->set('signerDocument', self::CPF)->call('approve')->assertHasErrors('signerName');
+        $screen->set('signerName', 'Cliente de Teste')->set('signerDocument', self::CPF)->set('replacedParts', 'nao')->call('approve')->assertHasErrors('signerName');
         $this->assertSame(Budget::STATUS_SENT, $link->budget->fresh()->status);
+    }
+
+    public function test_link_mostra_so_as_midias_escolhidas_e_nunca_custo_fornecedor_ou_outra_os(): void
+    {
+        Storage::fake('local');
+        $order = $this->quotingOrder();
+        $giovana = User::factory()->atendimento()->create();
+        $robson = User::factory()->mecanico()->create();
+        $supplier = Supplier::query()->create(['name' => 'Fornecedor Secreto Ltda', 'kind' => 'pecas']);
+        $order->items()->where('kind', OrderItem::KIND_PART)->update(['supplier_id' => $supplier->id]);
+        $store = app(MediaStore::class);
+        $photo = fn () => [$file = UploadedFile::fake()->image('defeito.jpg', 800, 600), hash_file('sha256', $file->getRealPath())];
+
+        [$file, $hash] = $photo();
+        $shown = $store->storePhoto($order, MediaKind::Diagnostico, $file, $hash, null, $robson);
+        [$file, $hash] = $photo();
+        $hidden = $store->storePhoto($order, MediaKind::Diagnostico, $file, $hash, null, $robson);
+        [$file, $hash] = $photo();
+        $entry = $store->storePhoto($order, MediaKind::Entrada, $file, $hash, null, $robson, ['position' => 'frente']);
+        $other = $this->order(Stage::EmDiagnostico);
+        [$file, $hash] = $photo();
+        $foreign = $store->storePhoto($other, MediaKind::Diagnostico, $file, $hash, null, $robson);
+
+        $media = app(BudgetMedia::class);
+        $part = $order->items()->where('kind', OrderItem::KIND_PART)->firstOrFail();
+        $media->linkItem($shown, $part->id, $giovana);
+        $media->setVisible($hidden, false, $giovana);
+
+        $budget = $this->sentBudget($order, $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+        $url = fn ($m, $variant = 'foto') => '/orcamento/'.$link->token.'/midia/'.$m->id.'/'.$variant;
+
+        $this->assertSame([$shown->id], array_column($budget->snapshot['midias'], 'id'));
+        $this->get('/orcamento/'.$link->token)->assertOk()
+            ->assertSee('O que encontramos')
+            ->assertSee($url($shown, 'mini'), false)
+            ->assertDontSee($url($hidden, 'mini'), false)
+            ->assertDontSee('Fornecedor Secreto')
+            ->assertDontSee('90,00');
+
+        $this->get($url($shown))->assertOk();
+        $this->get($url($shown, 'mini'))->assertOk();
+        $this->get($url($shown, 'original'))->assertNotFound();
+        $this->get($url($hidden))->assertNotFound();
+        $this->get($url($entry))->assertNotFound();
+        $this->get($url($foreign))->assertNotFound();
+        $this->get('/orcamento/'.str_repeat('a', 43).'/midia/'.$shown->id.'/foto')->assertNotFound();
+
+        app(Budgets::class)->revokeLink($link, $giovana);
+        $this->get($url($shown))->assertNotFound();
+    }
+
+    public function test_atendimento_escolhe_as_midias_do_link_na_montagem(): void
+    {
+        Storage::fake('local');
+        $order = $this->quotingOrder();
+        OrderItem::query()->where('service_order_id', $order->id)->update(['price_cents' => 15000]);
+        $giovana = User::factory()->atendimento()->create();
+        $file = UploadedFile::fake()->image('defeito.jpg', 800, 600);
+        $photo = app(MediaStore::class)->storePhoto($order, MediaKind::Diagnostico, $file, hash_file('sha256', $file->getRealPath()), null, User::factory()->mecanico()->create());
+
+        $this->assertTrue($photo->fresh()->show_to_customer);
+
+        Livewire::actingAs($giovana)->test('pages::auth.orders.budget', ['order' => $order])
+            ->assertSee('O que o cliente vê no link')
+            ->call('toggleCustomerMedia', $photo->id)
+            ->assertSee('Não mostrar');
+
+        $this->assertFalse($photo->fresh()->show_to_customer);
     }
 
     public function test_pdf_do_orcamento_so_para_quem_ve_preco(): void

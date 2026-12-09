@@ -274,6 +274,38 @@ new class extends Component
         return $this->order->media()->where('kind', \App\Enums\MediaKind::Video->value)->with('user')->get();
     }
 
+    #[Computed]
+    public function diagnosisPhotos()
+    {
+        return $this->order->media()->where('kind', \App\Enums\MediaKind::Diagnostico->value)->whereNull('replaced_at')->with('user')->get();
+    }
+
+    /** Foto do diagnóstico (mecânico): o defeito, para o cliente ver no link do orçamento. */
+    public function savePhoto(string $slot, ?string $hash, ?int $takenAt, \App\Services\Media\MediaStore $store): void
+    {
+        if (! $this->upload) {
+            return;
+        }
+
+        $this->validate(['upload' => 'image|max:15360'], ['upload.image' => 'O arquivo precisa ser uma foto.', 'upload.max' => 'A foto pode ter no máximo 15 MB.']);
+        $user = auth()->user();
+
+        $done = $this->attempt(function () use ($hash, $takenAt, $store, $user) {
+            if (! $user->can('oficina') || ! in_array($this->order->stage, [Stage::EmDiagnostico, Stage::EmExecucao], true)) {
+                throw new DomainException('Foto do diagnóstico é do mecânico, no diagnóstico ou na execução.');
+            }
+
+            return $store->storePhoto($this->order, \App\Enums\MediaKind::Diagnostico, $this->upload, $hash, $takenAt, $user, ['caption' => 'Diagnóstico']);
+        });
+
+        $this->reset('upload');
+
+        if ($done) {
+            unset($this->diagnosisPhotos);
+            $this->dispatch('toast', message: 'Foto guardada.', type: 'success');
+        }
+    }
+
     /** Vídeo do diagnóstico (mecânico): até 20 MB, com o hash conferido. */
     public function saveVideo(?string $hash, ?int $takenAt, \App\Services\Media\MediaStore $store): void
     {
@@ -513,8 +545,13 @@ new class extends Component
 
         <section class="{{ $cardClass }} p-4 space-y-3" x-data="photoCapture" data-test="videos">
             <div class="flex flex-wrap items-center gap-2">
-                <h2 class="font-display font-bold text-xl uppercase tracking-wide mr-auto">Vídeos</h2>
+                <h2 class="font-display font-bold text-xl uppercase tracking-wide mr-auto">Fotos e vídeos do diagnóstico</h2>
                 @if ($user->can('oficina') && in_array($order->stage, [Stage::EmDiagnostico, Stage::EmExecucao], true))
+                    <label class="{{ $btnPrimary }} cursor-pointer" data-test="camera-diagnostico">
+                        <input type="file" accept="image/*" capture="environment" class="sr-only" x-on:change="take($event, 'diagnostico')">
+                        <span x-show="busy !== 'diagnostico'"><i class="fas fa-camera"></i> Foto do defeito</span>
+                        <span x-show="busy === 'diagnostico'" x-cloak><i class="fas fa-spinner fa-spin"></i> Enviando…</span>
+                    </label>
                     <label class="{{ $btnSecondary }} cursor-pointer" data-test="camera-video">
                         <input type="file" accept="video/*" capture="environment" class="sr-only" x-on:change="takeVideo($event)">
                         <span x-show="busy !== 'video'"><i class="fas fa-video"></i> Gravar vídeo (até 20 MB)</span>
@@ -522,6 +559,14 @@ new class extends Component
                     </label>
                 @endif
             </div>
+            <p class="text-xs text-gray-500">O cliente vê estas fotos e vídeos no link do orçamento (o atendimento pode tirar alguma da lista).</p>
+            @if ($this->diagnosisPhotos->isNotEmpty())
+                <div class="grid grid-cols-3 sm:grid-cols-5 gap-2" data-test="fotos-diagnostico">
+                    @foreach ($this->diagnosisPhotos as $photo)
+                        <a href="{{ $photo->url() }}" target="_blank" wire:key="fd-{{ $photo->id }}"><img src="{{ $photo->url('mini') }}" alt="" class="aspect-square w-full object-cover rounded" loading="lazy"></a>
+                    @endforeach
+                </div>
+            @endif
             @forelse ($this->videos as $video)
                 <div class="space-y-1" wire:key="v-{{ $video->id }}">
                     <div class="relative overflow-hidden rounded-lg bg-black">

@@ -17,6 +17,7 @@ enum MediaKind: string
     case Lacre = 'lacre';
     case Saida = 'saida';
     case NaoConformidade = 'nao_conformidade';
+    case Diagnostico = 'diagnostico';
     case Video = 'video';
     case Geral = 'geral';
 
@@ -33,6 +34,7 @@ enum MediaKind: string
             self::Lacre => 'LACRE',
             self::Saida => 'SAÍDA',
             self::NaoConformidade => 'NÃO CONFORMIDADE',
+            self::Diagnostico => 'DIAGNÓSTICO',
             self::Video => 'VÍDEO',
             self::Geral => 'GERAL',
         };

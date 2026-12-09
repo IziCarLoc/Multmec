@@ -98,6 +98,7 @@ final class MediaStore
                 'height' => $height,
                 'taken_at' => $takenAt,
                 'received_at' => $receivedAt,
+                'show_to_customer' => $kind === MediaKind::Diagnostico,
                 'is_stale' => $takenAt !== null && $takenAt->lt($receivedAt->copy()->subMinutes(self::STALE_MINUTES)),
                 'user_id' => $by->id,
             ]);
@@ -156,6 +157,7 @@ final class MediaStore
             'received_at' => $receivedAt,
             'is_stale' => $takenAt !== null && $takenAt->lt($receivedAt->copy()->subMinutes(self::STALE_MINUTES)),
             'user_id' => $by->id,
+            'show_to_customer' => true,
         ]);
     }
 

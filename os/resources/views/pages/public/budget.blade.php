@@ -23,8 +23,8 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
     #[Locked]
     public string $token = '';
 
-    /** @var list<int> */
-    public array $approvedItems = [];
+    /** Quer ficar com as peças trocadas? "sim", "nao" ou vazio (ainda não respondeu). */
+    public string $replacedParts = '';
 
     public bool $nonOriginal = false;
 
@@ -45,7 +45,6 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
         abort_unless($link, 404);
 
         $budgets->viewed($link, request()->ip(), request()->userAgent());
-        $this->approvedItems = collect($link->budget->snapshot['itens'])->pluck('id')->all();
     }
 
     private function link(): ?PublicLink
@@ -71,8 +70,8 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
         abort_unless($link, 404);
 
         $done = $this->attempt(fn () => $this->throttle() ?? $budgets->answerByLink($link, true, [
-            'items' => array_map('intval', $this->approvedItems),
             'non_original' => $this->nonOriginal,
+            'replaced_parts' => $this->replacedParts === '' ? null : $this->replacedParts === 'sim',
             'signer_name' => $this->signerName,
             'signer_document' => $this->signerDocument,
         ], request()->ip(), request()->userAgent()), 'signerName');
@@ -105,8 +104,12 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
     $budget = $link->budget;
     $s = $budget->snapshot;
     $open = $link->isUsable() && $budget->isPending() && $answered === null;
-    $selected = collect($s['itens'])->whereIn('id', array_map('intval', $approvedItems));
-    $needsAuthorization = $selected->contains(fn ($i) => $i['nao_original']);
+    $items = collect($s['itens']);
+    $needsAuthorization = $items->contains(fn ($i) => $i['nao_original']);
+    $hasParts = $items->contains('tipo', 'peca');
+    $media = collect($s['midias'] ?? []);
+    $mediaUrl = fn (array $m, string $variant = 'foto') => route('budget.public.media', ['token' => $token, 'media' => $m['id'], 'variant' => $variant]);
+    $talk = app(Budgets::class)->workshopWhatsapp($budget->serviceOrder, 'Olá! Tenho uma dúvida sobre o '.mb_strtolower($budget->title()).' da '.$s['os'].'.');
 @endphp
 
 <div class="min-h-screen bg-gray-100 dark:bg-gray-900 px-4 py-6">
@@ -142,31 +145,52 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
             </div>
         @endif
 
+        @if ($media->isNotEmpty())
+            <div class="{{ $cardClass }} p-4 space-y-3" data-test="o-que-encontramos">
+                <h2 class="font-display font-bold text-xl uppercase tracking-wide">O que encontramos</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    @foreach ($media as $m)
+                        <figure class="{{ $m['tipo'] === 'video' ? 'col-span-2' : '' }} space-y-1" wire:key="m-{{ $m['id'] }}">
+                            @if ($m['tipo'] === 'video')
+                                <video controls playsinline preload="metadata" src="{{ $mediaUrl($m) }}" class="w-full max-h-[60vh] rounded-lg bg-black"></video>
+                            @else
+                                <a href="{{ $mediaUrl($m) }}" target="_blank" rel="noopener"><img src="{{ $mediaUrl($m, 'mini') }}" alt="" class="w-full aspect-[4/3] object-cover rounded-lg bg-gray-100 dark:bg-gray-900" loading="lazy"></a>
+                            @endif
+                            @if ($m['item'] && ($about = $items->firstWhere('id', $m['item'])))
+                                <figcaption class="text-xs text-gray-600 dark:text-gray-300">{{ $about['descricao'] }}</figcaption>
+                            @elseif ($m['legenda'])
+                                <figcaption class="text-xs text-gray-600 dark:text-gray-300">{{ $m['legenda'] }}</figcaption>
+                            @endif
+                        </figure>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         <div class="{{ $cardClass }} divide-y divide-gray-100 dark:divide-gray-700">
-            @foreach ($s['itens'] as $item)
-                <label class="flex items-start gap-3 p-4 {{ $open ? 'cursor-pointer' : '' }}" wire:key="i-{{ $item['id'] }}">
-                    @if ($open)
-                        <input type="checkbox" wire:model.live="approvedItems" value="{{ $item['id'] }}" class="mt-1 size-5 rounded border-gray-300 text-brand-600" data-test="item-{{ $item['id'] }}">
-                    @endif
-                    <span class="flex-1 min-w-0">
-                        <span class="font-semibold">{{ $item['descricao'] }}</span>
-                        <span class="block text-xs text-gray-500">
-                            {{ $item['tipo'] === 'peca' ? 'Peça · '.Budgets::quantity($item['quantidade']).' un' : 'Serviço' }}
-                            @if ($item['origem']) · {{ $item['origem'] }} @endif
-                            @if ($item['marca']) · {{ $item['marca'] }} @endif
-                            @if ($item['prioridade'] === 'recomendado') · <span class="text-amber-700 dark:text-amber-300 font-semibold">recomendado</span> @else · necessário @endif
-                        </span>
-                    </span>
-                    <span class="font-semibold whitespace-nowrap">{{ Money::brl($item['total']) }}</span>
-                </label>
+            @foreach (['necessario' => 'Necessário', 'recomendado' => 'Recomendado'] as $priority => $title)
+                @continue($items->where('prioridade', $priority)->isEmpty())
+                <div class="p-4 space-y-3" data-test="grupo-{{ $priority }}">
+                    <h2 class="font-display font-bold text-lg uppercase tracking-wide {{ $priority === 'recomendado' ? 'text-amber-700 dark:text-amber-300' : '' }}">{{ $title }}</h2>
+                    @foreach ($items->where('prioridade', $priority) as $item)
+                        <div class="flex items-start gap-3" wire:key="i-{{ $item['id'] }}">
+                            <span class="flex-1 min-w-0">
+                                <span class="font-semibold">{{ $item['descricao'] }}</span>
+                                <span class="block text-xs text-gray-500">
+                                    {{ $item['tipo'] === 'peca' ? 'Peça · '.Budgets::quantity($item['quantidade']).' un' : 'Serviço' }}
+                                    @if ($item['origem']) · {{ $item['origem'] }} @endif
+                                    @if ($item['marca']) · {{ $item['marca'] }} @endif
+                                </span>
+                            </span>
+                            <span class="font-semibold whitespace-nowrap">{{ Money::brl($item['total']) }}</span>
+                        </div>
+                    @endforeach
+                </div>
             @endforeach
             <div class="p-4 space-y-1 text-sm">
                 <div class="flex justify-between"><span>Peças</span><span>{{ Money::brl($s['pecas']) }}</span></div>
                 <div class="flex justify-between"><span>Mão de obra</span><span>{{ Money::brl($s['mao_de_obra']) }}</span></div>
                 <div class="flex justify-between text-lg font-bold"><span>Total</span><span>{{ Money::brl($s['total']) }}</span></div>
-                @if ($open && $selected->count() !== count($s['itens']))
-                    <div class="flex justify-between font-semibold text-brand-700 dark:text-brand-300"><span>Você está aprovando</span><span data-test="total-aprovando">{{ Money::brl((int) $selected->sum('total')) }}</span></div>
-                @endif
             </div>
         </div>
 
@@ -214,13 +238,24 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
                             Autorizo a peça não original (paralela ou usada) indicada acima.
                         </label>
                     @endif
-                    <p class="text-xs text-gray-500">Ao aprovar, você autoriza os itens marcados, nas condições acima. Ficam registrados o seu nome, o documento, a hora e o aparelho.</p>
+                    @if ($hasParts)
+                        <fieldset class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm space-y-1" data-test="pecas-trocadas">
+                            <legend class="px-1 font-semibold">Quer ficar com as peças que forem trocadas?</legend>
+                            <label class="flex items-center gap-3 min-h-11"><input type="radio" wire:model="replacedParts" value="sim" class="size-5 border-gray-300 text-brand-600" data-test="pecas-sim"> Sim, quero levar as peças velhas</label>
+                            <label class="flex items-center gap-3 min-h-11"><input type="radio" wire:model="replacedParts" value="nao" class="size-5 border-gray-300 text-brand-600" data-test="pecas-nao"> Não, a oficina pode descartar</label>
+                        </fieldset>
+                    @endif
+                    <p class="text-xs text-gray-500">Ao aprovar, você autoriza todos os itens acima, nas condições informadas. Ficam registrados o seu nome, o documento, a hora e o aparelho. Para fazer só uma parte, fale com a oficina.</p>
                     <div class="flex flex-wrap justify-end gap-2">
                         <button type="button" wire:click="$set('refusing', true)" class="{{ $btnSecondary }}" data-test="recusar">Não vou fazer</button>
-                        <button type="button" wire:click="approve" class="{{ $btnPrimary }}" data-test="aprovar"><i class="fas fa-check"></i> Aprovar {{ Money::brl((int) $selected->sum('total')) }}</button>
+                        <button type="button" wire:click="approve" class="{{ $btnPrimary }}" data-test="aprovar"><i class="fas fa-check"></i> Aprovar {{ Money::brl((int) $s['total']) }}</button>
                     </div>
                 @endif
             </div>
+        @endif
+
+        @if ($talk)
+            <a href="{{ $talk }}" target="_blank" rel="noopener" class="{{ $btnSecondary }} w-full" data-test="falar-oficina"><i class="fab fa-whatsapp"></i> Falar com a oficina</a>
         @endif
 
         <p class="text-center text-xs text-gray-500">SHA-256 do orçamento: {{ substr($budget->snapshot_sha256, 0, 16) }}…</p>

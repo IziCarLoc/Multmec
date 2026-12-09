@@ -36,6 +36,7 @@ class Media extends Model
         'user_id',
         'replaced_at',
         'replaced_by',
+        'show_to_customer',
     ];
 
     protected function casts(): array
@@ -48,6 +49,7 @@ class Media extends Model
             'taken_at' => 'datetime',
             'received_at' => 'datetime',
             'is_stale' => 'boolean',
+            'show_to_customer' => 'boolean',
             'replaced_at' => 'datetime',
         ];
     }

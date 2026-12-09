@@ -32,6 +32,8 @@ new #[Title('Ajustes')] class extends Component
 
     public bool $independentCheck = false;
 
+    public string $workshopWhatsapp = '';
+
     /** Textos dos termos (modelos para o advogado revisar). */
     public array $texts = [];
 
@@ -45,6 +47,7 @@ new #[Title('Ajustes')] class extends Component
         $this->diagnosisFee = Settings::int('diagnosis_fee_cents');
         $this->torqueColor = (string) Settings::get('torque_mark_color');
         $this->independentCheck = (bool) Settings::get('final_check_independent');
+        $this->workshopWhatsapp = \App\Support\Phone::format((string) Settings::get('workshop_whatsapp'));
         $this->texts = collect(array_keys(config('oficina.texts')))->mapWithKeys(fn ($key) => [$key => Settings::text($key)])->all();
     }
 
@@ -104,6 +107,7 @@ new #[Title('Ajustes')] class extends Component
             'warrantyKm' => 'nullable|integer|min:1',
             'diagnosisFee' => 'nullable|integer|min:0',
             'torqueColor' => 'nullable|string|max:40',
+            'workshopWhatsapp' => ['nullable', fn ($attr, $value, $fail) => filled($value) && ! \App\Support\Phone::isValid($value) ? $fail('WhatsApp com DDD, por exemplo (55) 99999-9999.') : null],
         ], [
             'iziLimit.required' => 'Informe o valor da alçada.',
             'budgetValidityDays.required' => 'Informe a validade do orçamento.',
@@ -118,6 +122,7 @@ new #[Title('Ajustes')] class extends Component
         Settings::set('diagnosis_fee_cents', $this->diagnosisFee ?: null);
         Settings::set('torque_mark_color', trim($this->torqueColor) ?: null);
         Settings::set('final_check_independent', $this->independentCheck);
+        Settings::set('workshop_whatsapp', \App\Support\Phone::digits($this->workshopWhatsapp) ?: null);
 
         $this->dispatch('toast', message: 'Regras salvas.', type: 'success');
     }
@@ -291,6 +296,12 @@ new #[Title('Ajustes')] class extends Component
                 <label class="{{ $labelClass }}" for="torque">Cor da marcação de torque</label>
                 <input id="torque" type="text" wire:model="torqueColor" placeholder="Ex.: amarela" class="{{ $inputClass }}">
                 <p class="mt-1 text-xs text-gray-500">Vai no termo de garantia. Em branco até a oficina definir.</p>
+            </div>
+            <div>
+                <label class="{{ $labelClass }}" for="workshopWhatsapp">WhatsApp da oficina para o cliente</label>
+                <input id="workshopWhatsapp" type="tel" wire:model="workshopWhatsapp" placeholder="(55) 99999-9999" class="{{ $inputClass }}" data-test="whatsapp-oficina">
+                @error('workshopWhatsapp') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                <p class="mt-1 text-xs text-gray-500">É o botão "Falar com a oficina" no link do orçamento. Em branco: usa o telefone da unidade.</p>
             </div>
         </div>
         <label class="flex items-start gap-3 min-h-11">

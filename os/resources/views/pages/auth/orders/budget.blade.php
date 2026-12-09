@@ -241,6 +241,31 @@ new class extends Component
     }
 
     /** Link para o cliente responder: cria (ou recria) e devolve o endereço para copiar e a conversa do WhatsApp. */
+    /** Fotos e vídeos do diagnóstico que vão no link (o atendimento tira da lista ou liga a um item). */
+    #[Computed]
+    public function customerMedia()
+    {
+        return app(\App\Services\Budgets\BudgetMedia::class)->candidates($this->order);
+    }
+
+    public function toggleCustomerMedia(int $id, \App\Services\Budgets\BudgetMedia $media): void
+    {
+        $file = Media::query()->where('service_order_id', $this->order->id)->findOrFail($id);
+
+        if ($this->attempt(fn () => $media->setVisible($file, ! $file->show_to_customer, auth()->user()))) {
+            unset($this->customerMedia);
+        }
+    }
+
+    public function linkCustomerMedia(int $id, string $itemId, \App\Services\Budgets\BudgetMedia $media): void
+    {
+        $file = Media::query()->where('service_order_id', $this->order->id)->findOrFail($id);
+
+        if ($this->attempt(fn () => $media->linkItem($file, $itemId === '' ? null : (int) $itemId, auth()->user()))) {
+            unset($this->customerMedia);
+        }
+    }
+
     /** Cancelar o link que está com o cliente (o endereço para de aceitar resposta). */
     public function revokeLink(Budgets $budgets): void
     {
@@ -415,6 +440,28 @@ new class extends Component
                 @endif
             </div>
 
+            <div class="border-t border-gray-100 dark:border-gray-700 pt-4 space-y-2" data-test="midias-cliente">
+                <p class="{{ $labelClass }}">O que o cliente vê no link</p>
+                @forelse ($this->customerMedia as $file)
+                    <div class="flex flex-wrap items-center gap-2" wire:key="cm-{{ $file->id }}">
+                        @if ($file->isVideo())
+                            <span class="size-14 shrink-0 rounded bg-gray-900 text-white flex items-center justify-center"><i class="fas fa-video"></i></span>
+                        @else
+                            <a href="{{ $file->url() }}" target="_blank" class="shrink-0"><img src="{{ $file->url('mini') }}" alt="" class="size-14 rounded object-cover" loading="lazy"></a>
+                        @endif
+                        <select wire:change="linkCustomerMedia({{ $file->id }}, $event.target.value)" class="{{ $inputClass }} flex-1 min-w-[10rem]" data-test="midia-item-{{ $file->id }}">
+                            <option value="">{{ $file->isVideo() ? 'Vídeo do diagnóstico' : 'Foto do diagnóstico' }} (sem item)</option>
+                            @foreach ($this->draft as $option)
+                                <option value="{{ $option->id }}" @selected($file->os_item_id === $option->id)>{{ $option->description }}</option>
+                            @endforeach
+                        </select>
+                        <button type="button" wire:click="toggleCustomerMedia({{ $file->id }})" class="{{ $file->show_to_customer ? $btnPrimary : $btnSecondary }} text-sm" data-test="midia-mostrar-{{ $file->id }}"><i class="fas {{ $file->show_to_customer ? 'fa-eye' : 'fa-eye-slash' }}"></i> {{ $file->show_to_customer ? 'Cliente vê' : 'Não mostrar' }}</button>
+                    </div>
+                @empty
+                    <p class="text-sm text-gray-500">Nenhuma foto ou vídeo do diagnóstico. O mecânico grava na aba da OS, em "Fotos e vídeos do diagnóstico".</p>
+                @endforelse
+            </div>
+
             @unless ($addendum)
                 <form wire:submit="saveConditions" class="grid gap-3 sm:grid-cols-2 border-t border-gray-100 dark:border-gray-700 pt-4">
                     <div>
@@ -580,6 +627,9 @@ new class extends Component
             @elseif ($budget->decided_at)
                 <div class="rounded-lg bg-gray-50 dark:bg-gray-900/40 p-3 text-sm space-y-1" data-test="resposta-{{ $budget->number }}">
                     <p><strong>{{ $budget->status === Budget::STATUS_APPROVED ? 'Aceite' : 'Recusa' }}</strong> em {{ $budget->decided_at->format('d/m/Y H:i') }} · {{ Budget::METHODS[$budget->decision_method] ?? $budget->decision_method }}</p>
+                    @if ($budget->replaced_parts_wanted !== null)
+                        <p data-test="quer-pecas"><i class="fas fa-box-open text-gray-400"></i> Peças trocadas: <strong>{{ $budget->replaced_parts_wanted ? 'o cliente quer levar' : 'a oficina pode descartar' }}</strong></p>
+                    @endif
                     @if ($budget->consent)
                         <p>{{ $budget->consent->signer_name }}{{ $budget->consent->maskedDocument() ? ' · '.$budget->consent->maskedDocument() : '' }} · registrado por {{ $budget->decider?->short_name ?? 'o cliente, pelo link' }}</p>
                         @if ($budget->consent->message_text) <p class="text-gray-600 dark:text-gray-300">"{{ $budget->consent->message_text }}"</p> @endif

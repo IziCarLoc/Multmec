@@ -177,6 +177,7 @@ final class Budgets
             'validade_dias' => (int) (Settings::int('budget_validity_days') ?? 10),
             'observacoes' => $order->budget_notes,
             'miudos' => $kind === Budget::KIND_BUDGET ? self::suppliesTerms($order) : null,
+            'midias' => app(BudgetMedia::class)->forSnapshot($order),
             'garantia' => $this->warrantyText(),
             'texto_aceite' => Settings::text('approval'),
             'tem_nao_original' => $items->contains(fn (OrderItem $i) => $i->isPart() && ($i->origin?->needsAuthorization() ?? false)),
@@ -513,6 +514,12 @@ final class Budgets
         });
     }
 
+    /** WhatsApp da oficina para o cliente tirar dúvida pelo link: o de Ajustes ou, na falta, o telefone da unidade. */
+    public function workshopWhatsapp(ServiceOrder $order, string $text = ''): ?string
+    {
+        return Phone::whatsappLink(Settings::get('workshop_whatsapp') ?: $order->unit?->phone, $text);
+    }
+
     /** O link ativo deste orçamento (para copiar de novo). */
     public function activeLink(Budget $budget): ?PublicLink
     {
@@ -566,7 +573,18 @@ final class Budgets
                 throw new DomainException($fresh->used_at ? 'Este orçamento já foi respondido. Obrigado!' : 'Este link não vale mais. Fale com a oficina.');
             }
 
-            $budget = $this->decide($fresh->budget, $approve, ['method' => 'link'] + $data, null, $ip, $userAgent);
+            $budget = $fresh->budget;
+
+            // Pelo link o cliente aprova o orçamento inteiro ou recusa (aprovação de parte é com o atendimento).
+            if ($approve) {
+                $data['items'] = $budget->items()->pluck('id')->all();
+
+                if (! isset($data['replaced_parts']) && collect($budget->snapshot['itens'])->contains('tipo', OrderItem::KIND_PART)) {
+                    throw new DomainException('Diga se quer ficar com as peças que forem trocadas.');
+                }
+            }
+
+            $budget = $this->decide($budget, $approve, ['method' => 'link'] + $data, null, $ip, $userAgent);
             $fresh->update(['used_at' => now()]);
 
             return $budget;
@@ -701,6 +719,7 @@ final class Budgets
                 'itens_aprovados' => $approvedIds,
                 'motivo' => $approve ? null : $reason,
                 'print' => $evidence ? ['midia' => $evidence->id, 'sha256' => $evidence->original_sha256] : null,
+                'quer_pecas_substituidas' => $approve && isset($data['replaced_parts']) ? (bool) $data['replaced_parts'] : null,
             ];
             $snapshot = ['orcamento' => $budget->snapshot, 'orcamento_sha256' => $budget->snapshot_sha256, 'resposta' => $decision];
             $legal = $approve ? (string) ($budget->snapshot['texto_aceite'] ?? '') : '';
@@ -751,6 +770,7 @@ final class Budgets
                 'decision_method' => $method,
                 'consent_id' => $consent->id,
                 'non_original_authorized' => $needsAuthorization ? true : null,
+                'replaced_parts_wanted' => $approve && isset($data['replaced_parts']) ? (bool) $data['replaced_parts'] : null,
                 'refusal_reason' => $approve ? null : $reason,
                 'diagnosis_fee_cents' => $approve ? null : (isset($data['diagnosis_fee_cents']) ? max(0, (int) $data['diagnosis_fee_cents']) : null),
             ]);

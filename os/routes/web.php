@@ -6,6 +6,7 @@ use App\Http\Controllers\InspectionPdfController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MonthlyReportController;
 use App\Http\Controllers\OrderPdfController;
+use App\Http\Controllers\PublicBudgetMediaController;
 use App\Http\Controllers\PurchaseInvoiceXmlController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +17,7 @@ Route::middleware('guest')->group(function () {
 });
 
 // Orçamento para o cliente responder sem login. Abrir não muda nada; só o botão grava a resposta.
+Route::get('/orcamento/{token}/midia/{media}/{variant}', [PublicBudgetMediaController::class, 'show'])->where('token', '[A-Za-z0-9]{20,80}')->whereNumber('media')->middleware('throttle:120,1')->name('budget.public.media');
 Route::livewire('/orcamento/{token}', 'pages::public.budget')->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:30,1')->name('budget.public');
 
 Route::middleware(['auth', 'auth.session'])->group(function () {
