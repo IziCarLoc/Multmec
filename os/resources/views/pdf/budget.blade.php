@@ -103,7 +103,11 @@
 <table class="totals" style="margin-top: 3mm; width: 70mm; margin-left: auto;">
     <tr><td>Peças</td><td class="num">{{ Money::brl($s['pecas']) }}</td></tr>
     <tr><td>Mão de obra</td><td class="num">{{ Money::brl($s['mao_de_obra']) }}</td></tr>
-    <tr class="grand"><td>Total</td><td class="num">{{ Money::brl($s['total']) }}</td></tr>
+    <tr class="grand"><td>{{ $s['tipo'] === Budget::KIND_ADDENDUM ? 'Total do adendo' : 'Total' }}</td><td class="num">{{ Money::brl($s['total']) }}</td></tr>
+    @if (isset($s['novo_total']))
+        <tr><td>Já aprovado antes</td><td class="num">{{ Money::brl((int) $s['aprovado_antes']) }}</td></tr>
+        <tr><td><strong>Novo total da OS</strong></td><td class="num"><strong>{{ Money::brl((int) $s['novo_total']) }}</strong></td></tr>
+    @endif
     @if ($approvedIds !== null && $budget->approved_total_cents !== $budget->total_cents)
         <tr><td><strong>Aprovado</strong></td><td class="num"><strong>{{ Money::brl($budget->approved_total_cents) }}</strong></td></tr>
     @endif

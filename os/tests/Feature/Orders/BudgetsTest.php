@@ -16,6 +16,7 @@ use App\Services\Orders\Inbox;
 use App\Services\Orders\StageMachine;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Concerns\BuildsOrders;
 use Tests\TestCase;
 
@@ -343,6 +344,63 @@ class BudgetsTest extends TestCase
         $this->budgets()->approve($addendum, $this->approveData($addendum, ['message_text' => 'ok, pode trocar']), $this->giovana);
         $this->assertSame(Stage::Aprovada, $order->fresh()->stage);
         $this->assertSame(OrderItem::APPROVED, $found->fresh()->approval);
+    }
+
+    public function test_adendo_pelo_link_mostra_o_novo_total_e_o_cliente_assina_sem_mudar_a_etapa(): void
+    {
+        Storage::fake('local');
+        $order = $this->readyOrder();
+        $budget = $this->send($order);
+        $this->budgets()->approve($budget, $this->approveData($budget), $this->giovana);
+        $order->refresh();
+
+        $found = app(OrderItems::class)->add($order, OrderItem::KIND_SERVICE, ['description' => 'Troca da bieleta', 'hours' => 0.5], User::factory()->mecanico()->create());
+        app(OrderItems::class)->update($found, ['price_cents' => 9000], $this->giovana);
+        $addendum = $this->budgets()->sendAddendum($order, $this->giovana);
+
+        // A cópia congelada leva o que já estava aprovado e o novo total; a mensagem fala do item novo.
+        $this->assertSame([85000, 94000], [$addendum->snapshot['aprovado_antes'], $addendum->snapshot['novo_total']]);
+        $this->assertNull($budget->fresh()->snapshot['novo_total']);
+        $link = $this->budgets()->createLink($addendum, $this->giovana);
+        $message = $this->budgets()->message($addendum->fresh(), $link->url());
+        $this->assertStringContainsString('encontramos mais um item', $message);
+        $this->assertStringContainsString('R$ 940,00', $message);
+
+        $this->get('/orcamento/'.$link->token)->assertOk()
+            ->assertSee('Durante o serviço encontramos mais um item')
+            ->assertSee('Troca da bieleta')
+            ->assertDontSee('Amortecedor dianteiro')
+            ->assertSee('Novo total da OS')
+            ->assertSee('R$ 940,00');
+
+        // Adendo só de serviço: não pergunta das peças. Assinado, o item é aprovado e a etapa não muda.
+        $this->budgets()->answerByLink($link, true, ['signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'signature' => $this->inkSignature()], '200.1.2.3', 'Android');
+
+        $this->assertSame(Stage::Aprovada, $order->fresh()->stage);
+        $this->assertSame(OrderItem::APPROVED, $found->fresh()->approval);
+        $this->assertSame(Consent::METHOD_LINK, $addendum->fresh()->consent->method);
+        $this->get('/orcamento/'.$link->token)->assertOk()->assertSee('Adendo aprovado');
+        $this->get('/orcamento/'.$link->token.'/assinado.pdf')->assertOk();
+    }
+
+    public function test_adendo_recusado_pelo_link_deixa_a_os_seguir_com_o_que_ja_estava_aprovado(): void
+    {
+        $order = $this->readyOrder();
+        $budget = $this->send($order);
+        $this->budgets()->approve($budget, $this->approveData($budget), $this->giovana);
+        $order->refresh();
+
+        $found = app(OrderItems::class)->add($order, OrderItem::KIND_SERVICE, ['description' => 'Troca da bieleta', 'hours' => 0.5], User::factory()->mecanico()->create());
+        app(OrderItems::class)->update($found, ['price_cents' => 9000], $this->giovana);
+        $addendum = $this->budgets()->sendAddendum($order, $this->giovana);
+        $link = $this->budgets()->createLink($addendum, $this->giovana);
+
+        $this->budgets()->answerByLink($link, false, ['reason' => 'agora não', 'signer_name' => 'Cliente de Teste'], '200.1.2.3', 'Android');
+
+        $this->assertSame(Stage::Aprovada, $order->fresh()->stage);
+        $this->assertSame(OrderItem::REFUSED, $found->fresh()->approval);
+        $this->assertSame(Budget::STATUS_APPROVED, $budget->fresh()->status);
+        $this->get('/orcamento/'.$link->token)->assertOk()->assertSee('A oficina segue só com o que já estava aprovado');
     }
 
     public function test_gestor_volta_a_etapa_e_o_orcamento_reabre(): void

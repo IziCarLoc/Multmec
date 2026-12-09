@@ -125,6 +125,8 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
     $hasParts = $items->contains('tipo', 'peca');
     $media = collect($s['midias'] ?? []);
     $mediaUrl = fn (array $m, string $variant = 'foto') => route('budget.public.media', ['token' => $token, 'media' => $m['id'], 'variant' => $variant]);
+    $addendum = $budget->isAddendum();
+    $newTotal = $addendum && isset($s['novo_total']) ? (int) $s['novo_total'] : null;
     $geoText = trim((string) \App\Support\Settings::text('link_geo'));
     $geoRequired = (bool) \App\Support\Settings::get('link_geo_required');
     $talk = app(Budgets::class)->workshopWhatsapp($budget->serviceOrder, 'Olá! Tenho uma dúvida sobre o '.mb_strtolower($budget->title()).' da '.$s['os'].'.');
@@ -150,15 +152,15 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
 
         @if ($answered === 'aprovado' || ($budget->status === Budget::STATUS_APPROVED && $answered === null))
             <div class="rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 p-4 text-emerald-900 dark:text-emerald-100" data-test="respondido">
-                <p class="font-semibold"><i class="fas fa-circle-check"></i> Orçamento aprovado{{ $budget->decided_at ? ' em '.$budget->decided_at->format('d/m/Y H:i') : '' }}. Obrigado!</p>
+                <p class="font-semibold"><i class="fas fa-circle-check"></i> {{ $addendum ? 'Adendo aprovado' : 'Orçamento aprovado' }}{{ $budget->decided_at ? ' em '.$budget->decided_at->format('d/m/Y H:i') : '' }}. Obrigado!</p>
                 <p class="text-sm">A oficina já foi avisada e segue com o serviço aprovado.</p>
                 @if ($link->used_at)
-                    <a href="{{ route('budget.public.signed', $token) }}" target="_blank" rel="noopener" class="{{ $btnSecondary }} mt-3" data-test="baixar-assinado"><i class="fas fa-file-pdf"></i> Baixar o orçamento assinado (PDF)</a>
+                    <a href="{{ route('budget.public.signed', $token) }}" target="_blank" rel="noopener" class="{{ $btnSecondary }} mt-3" data-test="baixar-assinado"><i class="fas fa-file-pdf"></i> Baixar o {{ $addendum ? 'adendo' : 'orçamento' }} assinado (PDF)</a>
                 @endif
             </div>
         @elseif ($answered === 'recusado' || $budget->status === Budget::STATUS_REFUSED)
             <div class="rounded-xl border border-gray-300 bg-white dark:bg-gray-800 p-4" data-test="respondido">
-                <p class="font-semibold">Resposta registrada: orçamento recusado. A oficina vai entrar em contato para combinar a retirada do carro.</p>
+                <p class="font-semibold">{{ $addendum ? 'Resposta registrada: você não aprovou este adendo. A oficina segue só com o que já estava aprovado.' : 'Resposta registrada: orçamento recusado. A oficina vai entrar em contato para combinar a retirada do carro.' }}</p>
             </div>
         @elseif (! $open)
             <div class="rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-900/30 p-4" data-test="link-encerrado">
@@ -166,9 +168,16 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
             </div>
         @endif
 
+        @if ($addendum)
+            <div class="rounded-xl border border-brand-200 bg-brand-50 dark:bg-brand-900/30 dark:border-brand-800 p-4 text-sm" data-test="aviso-adendo">
+                <p class="font-semibold">Durante o serviço encontramos mais um item.</p>
+                <p>O que você já aprovou continua valendo. Abaixo está só o que é novo e precisa da sua resposta.</p>
+            </div>
+        @endif
+
         @if ($media->isNotEmpty())
             <div class="{{ $cardClass }} p-4 space-y-3" data-test="o-que-encontramos">
-                <h2 class="font-display font-bold text-xl uppercase tracking-wide">O que encontramos</h2>
+                <h2 class="font-display font-bold text-xl uppercase tracking-wide">{{ $addendum ? 'O que encontramos agora' : 'O que encontramos' }}</h2>
                 <div class="grid grid-cols-2 gap-2">
                     @foreach ($media as $m)
                         <figure class="{{ $m['tipo'] === 'video' ? 'col-span-2' : '' }} space-y-1" wire:key="m-{{ $m['id'] }}">
@@ -211,7 +220,11 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
             <div class="p-4 space-y-1 text-sm">
                 <div class="flex justify-between"><span>Peças</span><span>{{ Money::brl($s['pecas']) }}</span></div>
                 <div class="flex justify-between"><span>Mão de obra</span><span>{{ Money::brl($s['mao_de_obra']) }}</span></div>
-                <div class="flex justify-between text-lg font-bold"><span>Total</span><span>{{ Money::brl($s['total']) }}</span></div>
+                <div class="flex justify-between text-lg font-bold"><span>{{ $addendum ? 'Total deste adendo' : 'Total' }}</span><span>{{ Money::brl($s['total']) }}</span></div>
+                @if ($newTotal !== null)
+                    <div class="flex justify-between pt-2 text-gray-600 dark:text-gray-300" data-test="ja-aprovado"><span>Já aprovado antes</span><span>{{ Money::brl((int) $s['aprovado_antes']) }}</span></div>
+                    <div class="flex justify-between text-lg font-bold" data-test="novo-total"><span>Novo total da OS</span><span>{{ Money::brl($newTotal) }}</span></div>
+                @endif
             </div>
         </div>
 
@@ -268,7 +281,7 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
                     @endif
                     <label class="flex items-start gap-3 min-h-11 text-sm font-semibold">
                         <input type="checkbox" wire:model="agreed" class="mt-0.5 size-5 rounded border-gray-300 text-brand-600" data-test="li-e-aprovo">
-                        Li e aprovo este orçamento, com todos os itens acima e nas condições informadas.
+                        Li e aprovo {{ $addendum ? 'este adendo' : 'este orçamento' }}, com todos os itens acima e nas condições informadas.
                     </label>
                     <div x-data="signaturePad" class="space-y-3" wire:ignore.self
                         x-on:resize.window.debounce.300ms="if (! dirty) init()">

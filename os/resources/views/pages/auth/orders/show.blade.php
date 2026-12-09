@@ -291,7 +291,7 @@ new class extends Component
         $user = auth()->user();
 
         $done = $this->attempt(function () use ($hash, $takenAt, $store, $user) {
-            if (! $user->can('oficina') || ! in_array($this->order->stage, [Stage::EmDiagnostico, Stage::EmExecucao], true)) {
+            if (! $user->can('oficina') || ! in_array($this->order->stage, [Stage::EmDiagnostico, Stage::Aprovada, Stage::AguardandoPecas, Stage::EmExecucao], true)) {
                 throw new DomainException('Foto do diagnóstico é do mecânico, no diagnóstico ou na execução.');
             }
 
@@ -317,7 +317,7 @@ new class extends Component
         $user = auth()->user();
 
         $done = $this->attempt(function () use ($hash, $takenAt, $store, $user) {
-            if (! $user->can('oficina') || ! in_array($this->order->stage, [Stage::EmDiagnostico, Stage::EmExecucao], true)) {
+            if (! $user->can('oficina') || ! in_array($this->order->stage, [Stage::EmDiagnostico, Stage::Aprovada, Stage::AguardandoPecas, Stage::EmExecucao], true)) {
                 throw new DomainException('Vídeo é do mecânico, no diagnóstico ou na execução.');
             }
 
@@ -546,7 +546,7 @@ new class extends Component
         <section class="{{ $cardClass }} p-4 space-y-3" x-data="photoCapture" data-test="videos">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="font-display font-bold text-xl uppercase tracking-wide mr-auto">Fotos e vídeos do diagnóstico</h2>
-                @if ($user->can('oficina') && in_array($order->stage, [Stage::EmDiagnostico, Stage::EmExecucao], true))
+                @if ($user->can('oficina') && in_array($order->stage, [Stage::EmDiagnostico, Stage::Aprovada, Stage::AguardandoPecas, Stage::EmExecucao], true))
                     <label class="{{ $btnPrimary }} cursor-pointer" data-test="camera-diagnostico">
                         <input type="file" accept="image/*" capture="environment" class="sr-only" x-on:change="take($event, 'diagnostico')">
                         <span x-show="busy !== 'diagnostico'"><i class="fas fa-camera"></i> Foto do defeito</span>

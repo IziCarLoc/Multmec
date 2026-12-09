@@ -137,6 +137,10 @@ final class Budgets
     {
         $order->loadMissing(['vehicle', 'customer', 'unit']);
         $totals = $this->totals($items);
+        // Adendo: o cliente vê quanto já tinha aprovado e o novo total da OS.
+        $before = $kind === Budget::KIND_ADDENDUM
+            ? (int) $order->budgets()->where('status', Budget::STATUS_APPROVED)->where('number', '<', $number)->sum('approved_total_cents')
+            : null;
 
         return [
             'tipo' => $kind,
@@ -172,6 +176,8 @@ final class Budgets
             'pecas' => $totals['parts'],
             'mao_de_obra' => $totals['labor'],
             'total' => $totals['total'],
+            'aprovado_antes' => $before,
+            'novo_total' => $before !== null ? $before + $totals['total'] : null,
             'pagamento' => $order->payment_terms,
             'previsao' => $order->expected_date?->format('Y-m-d'),
             'validade_dias' => (int) (Settings::int('budget_validity_days') ?? 10),
@@ -339,8 +345,13 @@ final class Budgets
         $name = $order->approver_kind === 'outro' ? $order->approver_name : ($order->customer->is_izi_fleet ? null : $s['cliente']);
         $first = trim(strtok((string) $name, ' ') ?: '');
 
-        $lines = [
-            'Olá'.($first !== '' ? ', '.$first : '').'! Segue o '.mb_strtolower($budget->title()).' da '.$s['os'].' ('.$s['veiculo']['descricao'].' placa '.$s['veiculo']['placa'].'): total '.Money::brl($s['total']).'.',
+        $hello = 'Olá'.($first !== '' ? ', '.$first : '').'! ';
+        $car = $s['os'].' ('.$s['veiculo']['descricao'].' placa '.$s['veiculo']['placa'].')';
+
+        $lines = [$budget->isAddendum()
+            ? $hello.'Durante o serviço da '.$car.' encontramos mais um item que precisa da sua aprovação: '.Money::brl($s['total']).'.'
+                .(isset($s['novo_total']) ? ' Com ele, o total da OS passa para '.Money::brl((int) $s['novo_total']).'.' : '')
+            : $hello.'Segue o '.mb_strtolower($budget->title()).' da '.$car.': total '.Money::brl($s['total']).'.',
         ];
 
         if ($budget->valid_until) {
