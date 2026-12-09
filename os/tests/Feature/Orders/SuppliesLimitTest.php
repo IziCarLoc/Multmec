@@ -100,6 +100,7 @@ class SuppliesLimitTest extends TestCase
 
     public function test_sem_limite_o_orcamento_so_avisa_a_faixa_e_sem_nada_nao_escreve_nada(): void
     {
+        Settings::set('supplies.limit_cents', null);
         $order = $this->order(Stage::AguardandoCotacao);
         $this->assertNull(Budgets::suppliesTerms($order));
 
@@ -146,6 +147,7 @@ class SuppliesLimitTest extends TestCase
 
     public function test_sem_limite_todo_miudo_pede_adendo(): void
     {
+        Settings::set('supplies.limit_cents', null);
         $order = $this->inExecution(null);
 
         $item = $this->supplies()->use($order, $this->oil(), 1, $this->robson);

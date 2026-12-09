@@ -57,8 +57,9 @@ return [
     // Ajustes > Conferência de compras. O CNPJ da oficina é o das unidades (Ajustes > Oficina e numeração).
     'supplies' => [
         // Limite pré-aprovado de miúdos por OS (centavos): vai no orçamento como "Materiais e miúdos até R$ X".
-        // Em branco ou zero = desligado (todo miúdo lançado na execução vira adendo). Definido em Ajustes > Miúdos.
-        'limit_cents' => null,
+        // Em branco ou zero = desligado (todo miúdo lançado na execução vira adendo). Muda em Ajustes > Miúdos.
+        // R$ 100,00: valor dado pelo Gabriel (dez/2026).
+        'limit_cents' => 10000,
         // Aviso no orçamento quando não há limite: "poderá haver custo adicional entre X e Y". Em branco = sem aviso.
         'notice_min_cents' => null,
         'notice_max_cents' => null,
