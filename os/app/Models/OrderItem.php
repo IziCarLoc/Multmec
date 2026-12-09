@@ -55,6 +55,10 @@ class OrderItem extends Model
         'is_supply',
         'needs_pricing',
         'within_supplies_limit',
+        'charge_decision',
+        'charge_reason',
+        'charge_decided_by',
+        'charge_decided_at',
         'mechanic_id',
         'created_by',
         'position',
@@ -77,6 +81,7 @@ class OrderItem extends Model
             'position' => 'integer',
             'received_at' => 'datetime',
             'not_used' => 'boolean',
+            'charge_decided_at' => 'datetime',
         ];
     }
 

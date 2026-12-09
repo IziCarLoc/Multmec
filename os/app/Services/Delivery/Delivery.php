@@ -165,6 +165,10 @@ final class Delivery
             $missing[] = ['label' => 'Peças substituídas: entregues, descarte ou recusou', 'tab' => 'entrega', 'field' => 'replacedParts'];
         }
 
+        foreach (app(Uncharged::class)->pending($order) as $line) {
+            $missing[] = ['label' => 'Comprado e não cobrado: '.$line['description'].' (cobrar, cortesia, garantia ou estoque)', 'tab' => 'entrega', 'field' => 'nao-cobrado'];
+        }
+
         return $missing;
     }
 

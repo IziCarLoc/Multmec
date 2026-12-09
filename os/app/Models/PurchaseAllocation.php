@@ -20,11 +20,11 @@ class PurchaseAllocation extends Model
         'outra_empresa' => 'Outra empresa do grupo',
     ];
 
-    protected $fillable = ['purchase_invoice_item_id', 'destination', 'service_order_id', 'os_item_id', 'group_company_id', 'quantity', 'cost_cents', 'notes', 'created_by'];
+    protected $fillable = ['purchase_invoice_item_id', 'destination', 'service_order_id', 'os_item_id', 'group_company_id', 'quantity', 'cost_cents', 'notes', 'created_by', 'charge_decision', 'charge_reason', 'charge_decided_by', 'charge_decided_at'];
 
     protected function casts(): array
     {
-        return ['quantity' => 'float', 'cost_cents' => 'integer'];
+        return ['quantity' => 'float', 'cost_cents' => 'integer', 'charge_decided_at' => 'datetime'];
     }
 
     public function item(): BelongsTo

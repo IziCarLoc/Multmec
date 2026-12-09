@@ -9,6 +9,7 @@ use App\Models\Receivable;
 use App\Models\ServiceOrder;
 use App\Services\Budgets\Budgets;
 use App\Services\Delivery\Delivery;
+use App\Services\Delivery\Uncharged;
 use App\Services\Finance\Credit;
 use App\Services\Inspections\EntryInspection;
 use App\Support\Settings;
@@ -88,7 +89,7 @@ new class extends Component
 
     private function changed(): void
     {
-        unset($this->exitPhotos, $this->missing);
+        unset($this->exitPhotos, $this->missing, $this->uncharged);
         $this->order->refresh();
         $this->dispatch('order-updated');
     }
@@ -130,6 +131,31 @@ new class extends Component
     public function receivables()
     {
         return Receivable::query()->where('service_order_id', $this->order->id)->orderBy('due_date')->get();
+    }
+
+    /** Comprado e não cobrado: preço unitário e motivo digitados em cada linha. */
+    public array $unchargedPrice = [];
+
+    public array $unchargedReason = [];
+
+    #[Computed]
+    public function uncharged()
+    {
+        return app(Uncharged::class)->lines($this->order);
+    }
+
+    public function resolveUncharged(string $key, string $decision): void
+    {
+        $done = $this->attempt(fn () => app(Uncharged::class)->resolve($this->order, $key, $decision, [
+            'price_cents' => $this->unchargedPrice[$key] ?? null,
+            'reason' => $this->unchargedReason[$key] ?? null,
+        ], auth()->user()), 'uncharged.'.$key);
+
+        if ($done) {
+            unset($this->unchargedPrice[$key], $this->unchargedReason[$key], $this->uncharged);
+            $this->changed();
+            $this->dispatch('toast', message: 'Registrado: '.mb_strtolower(Uncharged::DECISIONS[$decision]).'.', type: 'success');
+        }
     }
 
     public function ready(): bool
@@ -274,6 +300,9 @@ new class extends Component
             @if ($delivery->approvedItems($order)->contains(fn ($i) => $i->isPart()))
                 <div id="replacedParts">
                     <p class="{{ $labelClass }}">Peças substituídas</p>
+                    @if (($wanted = $order->budgets()->whereNotNull('replaced_parts_wanted')->reorder('number')->value('replaced_parts_wanted')) !== null)
+                        <p class="mb-1 text-xs text-gray-500" data-test="pecas-pedido-cliente">No aceite pelo link o cliente disse: {{ $wanted ? 'quer levar as peças velhas' : 'a oficina pode descartar' }}.</p>
+                    @endif
                     <div class="grid gap-2 sm:grid-cols-3">
                         @foreach (Delivery::REPLACED_PARTS as $value => $label)
                             <label>
@@ -286,6 +315,53 @@ new class extends Component
             @endif
         </fieldset>
     </section>
+
+    @if ($this->uncharged->isNotEmpty())
+        <section id="nao-cobrado" class="rounded-xl border-2 border-red-400 bg-red-50 dark:bg-red-900/20 dark:border-red-700 p-4 space-y-3" data-test="nao-cobrado">
+            <div>
+                <h2 class="font-display font-bold text-xl uppercase tracking-wide text-red-800 dark:text-red-200"><i class="fas fa-triangle-exclamation"></i> Comprado e não cobrado</h2>
+                <p class="text-sm text-red-900 dark:text-red-100">Isto foi comprado para esta OS, ou usado nela, e não está na cobrança. Decida cada linha antes de entregar.</p>
+            </div>
+            @foreach ($this->uncharged as $line)
+                <div class="rounded-lg bg-white dark:bg-gray-800 border border-red-200 dark:border-red-800 p-3 space-y-2 text-sm" wire:key="nc-{{ $line['key'] }}" data-test="nc-{{ $line['key'] }}">
+                    <div class="flex flex-wrap items-baseline gap-x-3">
+                        <p class="font-semibold flex-1 min-w-[10rem]">{{ $line['description'] }} <span class="font-normal text-gray-500">· {{ $line['quantity'] }}</span></p>
+                        @if ($line['cost_cents'])
+                            <p class="text-gray-600 dark:text-gray-300">custo {{ $money($line['cost_cents']) }}</p>
+                        @endif
+                    </div>
+                    @if ($line['source']) <p class="text-xs text-gray-500">{{ $line['source'] }}</p> @endif
+
+                    @if (! $line['pending'])
+                        <p class="font-semibold text-emerald-700 dark:text-emerald-300"><i class="fas fa-check"></i> {{ Uncharged::DECISIONS[$line['decision']] ?? $line['decision'] }}{{ $line['reason'] ? ': '.$line['reason'] : '' }}</p>
+                    @elseif ($ready)
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <div>
+                                <label class="{{ $labelClass }}" for="ncp-{{ $line['key'] }}">Preço unitário para cobrar (R$)</label>
+                                <input id="ncp-{{ $line['key'] }}" type="text" inputmode="decimal" x-data="moneyInput($wire.entangle('unchargedPrice.{{ $line['key'] }}'))" :value="text" @input="onInput" @focus="onFocus" @blur="onBlur" class="{{ $inputClass }}" data-test="nc-preco-{{ $line['key'] }}">
+                            </div>
+                            <div>
+                                <label class="{{ $labelClass }}" for="ncr-{{ $line['key'] }}">Motivo (cortesia ou garantia)</label>
+                                <input id="ncr-{{ $line['key'] }}" type="text" wire:model="unchargedReason.{{ $line['key'] }}" maxlength="255" class="{{ $inputClass }}" data-test="nc-motivo-{{ $line['key'] }}">
+                            </div>
+                        </div>
+                        @error('uncharged.'.$line['key']) <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <button type="button" wire:click="resolveUncharged('{{ $line['key'] }}', 'cobrar')" class="{{ $btnPrimary }} text-sm" data-test="nc-cobrar-{{ $line['key'] }}">Cobrar</button>
+                            <button type="button" wire:click="resolveUncharged('{{ $line['key'] }}', 'cortesia')" class="{{ $btnSecondary }} text-sm" data-test="nc-cortesia-{{ $line['key'] }}">Cortesia</button>
+                            <button type="button" wire:click="resolveUncharged('{{ $line['key'] }}', 'garantia')" class="{{ $btnSecondary }} text-sm" data-test="nc-garantia-{{ $line['key'] }}">Garantia</button>
+                            <button type="button" wire:click="resolveUncharged('{{ $line['key'] }}', 'estoque')" wire:confirm="Confirmar que isto não foi usado no carro e voltou para o estoque?" class="{{ $btnSecondary }} text-sm" data-test="nc-estoque-{{ $line['key'] }}">Não usado (estoque)</button>
+                        </div>
+                    @else
+                        <p class="text-amber-700 dark:text-amber-300">Sem decisão.</p>
+                    @endif
+                </div>
+            @endforeach
+            @if ($ready && $this->uncharged->contains('pending', true))
+                <p class="text-xs text-red-900 dark:text-red-100">Cobrar põe o item na conta e no termo de retirada que o cliente assina. Cortesia e garantia ficam registradas com o seu nome e o motivo.</p>
+            @endif
+        </section>
+    @endif
 
     @if ($ready)
         {{-- Pagamento --}}

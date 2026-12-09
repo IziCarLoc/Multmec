@@ -48,6 +48,8 @@ class AuditLog extends Model
     public function actionLabel(): string
     {
         return match ($this->action) {
+            'delivery.uncharged_resolved' => 'Comprado e não cobrado: decisão',
+            'budget.signed_pdf' => 'PDF assinado do orçamento gerado',
             'user.created' => 'Usuário criado',
             'user.updated' => 'Usuário alterado',
             'user.password_reset' => 'Senha trocada pelo gestor',
