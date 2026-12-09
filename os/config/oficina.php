@@ -94,15 +94,16 @@ return [
         'group_return_days' => 30,
     ],
 
-    // Textos dos termos (Ajustes > Textos). Marcados [REVISAR] até o advogado aprovar.
+    // Textos dos termos (Ajustes > Textos). São modelos: a oficina edita na tela. Os trechos entre colchetes
+    // ([descrever]) ainda estão em branco e saem assim até serem preenchidos.
     'texts' => [
-        'warranty' => "[REVISAR COM ADVOGADO]\nGarantia contratual de {dias} dias{km}, além da garantia legal prevista no Código de Defesa do Consumidor, contada da entrega do veículo.\nCobertura: [descrever].\nExclusões: [descrever].\nMarcação de torque: os fixadores trabalhados são marcados com tinta {cor_torque}; marca rompida indica intervenção de terceiros.\nReaperto das rodas: recomendamos voltar à oficina entre 50 e 100 km após a troca ou remoção de rodas (sem custo).\nComo acionar: [descrever].",
-        'pickup' => "[REVISAR COM ADVOGADO]\nDeclaro que recebi o veículo descrito nesta OS, conferi o checklist de saída e as fotos de entrada e saída, e recebi as orientações de garantia.",
-        'entry' => "[REVISAR COM ADVOGADO]\nDeclaro que o veículo foi recebido no estado registrado nesta vistoria (fotos, avarias, combustível, quilometragem, objetos e acessórios).",
-        'approval' => "[REVISAR COM ADVOGADO]\nAutorizo a execução dos serviços e a aplicação das peças descritas neste orçamento, nas condições informadas. Serviços ou peças não previstos só serão executados após nova autorização.",
-        'supplies_limit' => "[REVISAR]\nMateriais e miúdos (parafusos, abraçadeiras, conectores e similares): até {valor} já ficam aprovados com este orçamento e só são cobrados se forem usados.",
-        'supplies_notice' => "[REVISAR]\nPoderá haver custo adicional entre {de} e {ate} referente a parafusos, abraçadeiras e outros materiais miúdos, sempre com a sua aprovação antes.",
-        'link_geo' => "[REVISAR COM ADVOGADO]\nAo aprovar, o seu aparelho pode pedir para informar a localização. Ela fica registrada junto com a assinatura, só como comprovação de que foi você quem aprovou.",
-        'privacy' => "[REVISAR COM ADVOGADO]\nAviso de privacidade: [quem trata os dados, para quê, com quem compartilha, por quanto tempo e como falar com a oficina].",
+        'warranty' => "Garantia contratual de {dias} dias{km}, além da garantia legal prevista no Código de Defesa do Consumidor, contada da entrega do veículo.\nCobertura: [descrever].\nExclusões: [descrever].\nMarcação de torque: os fixadores trabalhados são marcados com tinta {cor_torque}; marca rompida indica intervenção de terceiros.\nReaperto das rodas: recomendamos voltar à oficina entre 50 e 100 km após a troca ou remoção de rodas (sem custo).\nComo acionar: [descrever].",
+        'pickup' => 'Declaro que recebi o veículo descrito nesta OS, conferi o checklist de saída e as fotos de entrada e saída, e recebi as orientações de garantia.',
+        'entry' => 'Declaro que o veículo foi recebido no estado registrado nesta vistoria (fotos, avarias, combustível, quilometragem, objetos e acessórios).',
+        'approval' => 'Autorizo a execução dos serviços e a aplicação das peças descritas neste orçamento, nas condições informadas. Serviços ou peças não previstos só serão executados após nova autorização.',
+        'supplies_limit' => 'Materiais e miúdos (parafusos, abraçadeiras, conectores e similares): até {valor} já ficam aprovados com este orçamento e só são cobrados se forem usados.',
+        'supplies_notice' => 'Poderá haver custo adicional entre {de} e {ate} referente a parafusos, abraçadeiras e outros materiais miúdos, sempre com a sua aprovação antes.',
+        'link_geo' => 'Ao aprovar, o seu aparelho pode pedir para informar a localização. Ela fica registrada junto com a assinatura, só como comprovação de que foi você quem aprovou.',
+        'privacy' => 'Aviso de privacidade: [quem trata os dados, para quê, com quem compartilha, por quanto tempo e como falar com a oficina].',
     ],
 ];

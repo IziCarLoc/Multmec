@@ -324,7 +324,7 @@ new #[Title('Ajustes')] class extends Component
     <form wire:submit="saveTexts" class="{{ $cardClass }} p-5 space-y-4">
         <div>
             <h2 class="font-display font-bold text-xl uppercase">Textos dos termos</h2>
-            <p class="text-sm text-gray-500 dark:text-gray-400">Modelos marcados [REVISAR] até o advogado aprovar. No termo de garantia, {dias}, {km} e {cor_torque} são trocados pelos valores das regras.</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400">Modelos que a oficina pode editar. O que está entre colchetes, como [descrever], ainda falta preencher e sai assim no documento. No termo de garantia, {dias}, {km} e {cor_torque} são trocados pelos valores das regras.</p>
         </div>
         @foreach ($texts as $key => $text)
             <div wire:key="text-{{ $key }}">

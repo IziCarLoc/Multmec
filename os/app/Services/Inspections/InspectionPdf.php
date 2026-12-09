@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Storage;
 /**
  * PDF da vistoria de entrada: dados do carro e do cliente (CPF escondido), painel, objetos, acessórios,
  * fotos (800 px) com as avarias marcadas numa cópia, checklist técnico, assinatura ou registro do envio pelo
- * WhatsApp, o texto da entrada [REVISAR] e o SHA-256 de cada foto.
+ * WhatsApp, o texto da entrada e o SHA-256 de cada foto.
  */
 final class InspectionPdf
 {

@@ -22,7 +22,8 @@ class SettingsTest extends TestCase
         $this->assertSame(150000, Settings::int('izi_approval_limit_cents'));
         $this->assertSame(90, Settings::int('warranty_days'));
         $this->assertNull(Settings::int('warranty_km'));
-        $this->assertStringContainsString('[REVISAR', Settings::text('warranty'));
+        $this->assertStringContainsString('Garantia contratual', Settings::text('warranty'));
+        $this->assertStringNotContainsString('[REVISAR', implode(' ', config('oficina.texts')));
     }
 
     public function test_ajuste_gravado_vale_e_fica_na_auditoria(): void
@@ -111,5 +112,17 @@ class SettingsTest extends TestCase
 
         $this->expectException(DomainException::class);
         app(UnitSettings::class)->save(Unit::default(), ['trade_name' => 'Multmec', 'numbering_mode' => 'manual', 'next_number' => null, 'active' => false]);
+    }
+
+    public function test_migracao_tira_a_marca_revisar_dos_textos_gravados_e_guarda_o_resto(): void
+    {
+        Settings::set('texts.warranty', "[REVISAR COM ADVOGADO]\nGarantia de 6 meses. [descrever]");
+        Settings::set('texts.pickup', 'Texto da oficina, sem marca.');
+
+        (require database_path('migrations/2026_12_11_000002_remove_review_marker_from_saved_texts.php'))->up();
+        Settings::flush();
+
+        $this->assertSame('Garantia de 6 meses. [descrever]', Settings::text('warranty'));
+        $this->assertSame('Texto da oficina, sem marca.', Settings::text('pickup'));
     }
 }

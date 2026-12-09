@@ -326,7 +326,7 @@ class EntryInspectionTest extends TestCase
         $this->assertSame('***.982.247-**', $consent->maskedDocument());
         $this->assertSame(hash('sha256', (string) Storage::disk('local')->get($consent->signature_path)), $consent->signature_sha256);
         $this->assertTrue(app(EntryInspection::class)->deliveredToCustomer($order->fresh()));
-        $this->assertStringContainsString('[REVISAR', $consent->legal_text);
+        $this->assertStringContainsString('Declaro que o veículo foi recebido', $consent->legal_text);
     }
 
     public function test_pdf_da_vistoria_sai_com_fotos_marcas_e_checklist(): void
