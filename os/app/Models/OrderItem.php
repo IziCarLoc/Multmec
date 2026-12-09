@@ -30,6 +30,7 @@ class OrderItem extends Model
         'kind',
         'description',
         'quantity',
+        'unit',
         'priority',
         'hours',
         'part_code',
@@ -39,6 +40,7 @@ class OrderItem extends Model
         'needs_quote',
         'origin',
         'supplier_id',
+        'supply_item_id',
         'cost_cents',
         'cost_from_invoice',
         'price_cents',
@@ -50,6 +52,8 @@ class OrderItem extends Model
         'brand',
         'lead_time',
         'requires_photos',
+        'is_supply',
+        'needs_pricing',
         'mechanic_id',
         'created_by',
         'position',
@@ -66,6 +70,8 @@ class OrderItem extends Model
             'cost_from_invoice' => 'boolean',
             'price_cents' => 'integer',
             'requires_photos' => 'boolean',
+            'is_supply' => 'boolean',
+            'needs_pricing' => 'boolean',
             'position' => 'integer',
             'received_at' => 'datetime',
             'not_used' => 'boolean',
@@ -80,6 +86,11 @@ class OrderItem extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    public function supplyItem(): BelongsTo
+    {
+        return $this->belongsTo(SupplyItem::class);
     }
 
     public function mechanic(): BelongsTo
@@ -160,7 +171,7 @@ class OrderItem extends Model
     {
         $value = rtrim(rtrim(number_format((float) $this->quantity, 2, ',', ''), '0'), ',');
 
-        return $value.($this->isPart() ? ' un' : 'x');
+        return $value.($this->isPart() ? ' '.($this->unit ?: 'un') : 'x');
     }
 
     public function hoursLabel(): ?string

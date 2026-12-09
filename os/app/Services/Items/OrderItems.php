@@ -69,6 +69,11 @@ final class OrderItems
 
         $item->fill($this->clean($item, $data, $by));
 
+        // Miúdo fora da lista: sai do "a precificar" quando o atendimento põe o preço.
+        if ($item->needs_pricing && $item->price_cents !== null) {
+            $item->needs_pricing = false;
+        }
+
         if ($item->isDirty()) {
             $changes = collect($item->getDirty())->map(fn ($v, $k) => ['antes' => $item->getOriginal($k) instanceof PartOrigin ? $item->getOriginal($k)->value : $item->getOriginal($k), 'depois' => $v instanceof PartOrigin ? $v->value : $v])->all();
             $item->save();

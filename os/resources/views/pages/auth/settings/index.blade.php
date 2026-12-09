@@ -155,6 +155,7 @@ new #[Title('Ajustes')] class extends Component
             ],
             'Ordem de serviço' => [
                 [route('settings.checklists'), 'fa-list-check', 'Checklists', 'ajustes-checklists'],
+                [route('settings.supplies'), 'fa-oil-can', 'Miúdos', 'ajustes-miudos'],
             ],
             'Financeiro' => [
                 [route('finance.goal').'#regras', 'fa-bullseye', 'Meta e regras do dinheiro', 'ajustes-regras-dinheiro'],

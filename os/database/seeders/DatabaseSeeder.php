@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Services\Execution\FinalCheck;
 use App\Services\Inspections\TechnicalChecklist;
+use App\Services\Items\Supplies;
 use Illuminate\Database\Seeder;
 
 /**
@@ -18,5 +19,6 @@ class DatabaseSeeder extends Seeder
         $this->call(UnitSeeder::class);
         TechnicalChecklist::seedDefaults();
         FinalCheck::seedDefaults();
+        Supplies::seedDefaults();
     }
 }

@@ -74,6 +74,7 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
         Route::livewire('/ajustes/saude', 'pages::auth.settings.health')->name('settings.health');
         Route::livewire('/ajustes/frota-izi', 'pages::auth.settings.izi-fleet')->name('settings.izi-fleet');
         Route::livewire('/ajustes/checklists', 'pages::auth.settings.checklists')->name('settings.checklists');
+        Route::livewire('/ajustes/miudos', 'pages::auth.settings.supplies')->name('settings.supplies');
         Route::livewire('/ajustes/importar', 'pages::auth.settings.import')->name('settings.import');
         // Financeiro só do gestor: a Meta do mês (lucro, retirada) e a importação da planilha.
         Route::livewire('/financeiro/meta', 'pages::auth.finance.goal')->name('finance.goal');
