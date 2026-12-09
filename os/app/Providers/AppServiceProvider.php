@@ -3,7 +3,13 @@
 namespace App\Providers;
 
 use App\Enums\Role;
+use App\Models\BankSlip;
+use App\Models\Payable;
+use App\Models\ProviderPayment;
+use App\Models\Receivable;
+use App\Models\ReceivablePayment;
 use App\Models\User;
+use App\Services\Finance\CashBook;
 use App\Support\Money;
 use App\Support\QueryProfile;
 use Carbon\Carbon;
@@ -31,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn () => Password::min(8));
 
         $this->registerAuthorization();
+        $this->registerCashBook();
 
         // Log de pedidos lentos: conta as consultas de cada pedido (só quantas e as mais lentas).
         if ((int) config('logging.slow_request_ms') > 0) {
@@ -45,6 +52,30 @@ class AppServiceProvider extends ServiceProvider
         View::share('btnPrimary', 'inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold disabled:opacity-50');
         View::share('btnSecondary', 'inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 font-semibold hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50');
         View::share('cardClass', 'bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm');
+    }
+
+    /**
+     * Livro-caixa: toda baixa gravada ou apagada, por qualquer tela ou importação, refaz a linha dela no caixa.
+     * Fica nos eventos dos modelos para nenhum caminho de pagamento escapar.
+     */
+    private function registerCashBook(): void
+    {
+        $book = fn () => $this->app->make(CashBook::class);
+
+        ReceivablePayment::saved(fn (ReceivablePayment $payment) => $book()->syncReceipt($payment));
+        ReceivablePayment::deleted(fn (ReceivablePayment $payment) => $book()->syncReceipt($payment));
+        Payable::saved(fn (Payable $payable) => $book()->syncPayable($payable));
+        Payable::deleted(fn (Payable $payable) => $book()->syncPayable($payable));
+        ProviderPayment::saved(fn (ProviderPayment $payment) => $book()->syncProvider($payment));
+        ProviderPayment::deleted(fn (ProviderPayment $payment) => $book()->syncProvider($payment));
+        // O valor realmente pago e quem pagou ficam no boleto da conferência: mudou lá, a conta dele acompanha.
+        BankSlip::saved(fn (BankSlip $slip) => $slip->payable ? $book()->syncPayable($slip->payable) : null);
+        // Recebimento passou a ser (ou deixou de ser) pela matriz: as linhas dos pagamentos acompanham.
+        Receivable::updated(function (Receivable $receivable) use ($book) {
+            if ($receivable->wasChanged(['received_by_matrix', 'opening_balance', 'payment_method', 'customer_id'])) {
+                $receivable->payments()->get()->each(fn (ReceivablePayment $payment) => $book()->syncReceipt($payment));
+            }
+        });
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Purchases;
 
 use App\Models\BankSlip;
+use App\Models\CashEntry;
 use App\Models\Payable;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchaseLink;
@@ -92,6 +93,20 @@ class BankSlipsTest extends TestCase
 
         $this->expectExceptionMessage('já foi pago');
         $this->pay($slip);
+    }
+
+    public function test_boleto_pago_vai_para_o_caixa_com_o_valor_realmente_pago_e_desfazer_tira(): void
+    {
+        $this->invoiceOf(500, 320);
+        $r = $this->registerSlip(320, '2026-10-20');
+
+        $this->pay($r['slip'], ['paid_amount' => '326,40', 'reason' => 'Pago com juros de dois dias de atraso']);
+
+        $entry = CashEntry::query()->where('source_type', CashEntry::SOURCE_PAYABLE)->sole();
+        $this->assertSame([CashEntry::OUT, 32640, '2026-10-08', $r['slip']->fresh()->payable_id], [$entry->direction, $entry->amount_cents, $entry->entry_date->toDateString(), $entry->source_id]);
+
+        $this->slips()->undoPayment($r['slip']->fresh(), $this->gestor());
+        $this->assertSame(0, CashEntry::query()->count());
     }
 
     public function test_boleto_ligado_e_sem_problema_paga_depois_de_conferir_o_recebedor_no_banco(): void

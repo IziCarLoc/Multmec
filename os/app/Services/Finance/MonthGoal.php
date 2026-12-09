@@ -4,9 +4,6 @@ namespace App\Services\Finance;
 
 use App\Enums\ExpenseCategory;
 use App\Models\Payable;
-use App\Models\ProviderPayment;
-use App\Models\ReceivablePayment;
-use App\Services\Import\SpreadsheetImport;
 use App\Support\BusinessDays;
 use Carbon\CarbonImmutable;
 
@@ -149,8 +146,9 @@ final class MonthGoal
     }
 
     /**
-     * Caixa real a partir do saldo do banco num dia (o `caixa` do Node): o que entrou de cliente (sem a matriz e sem
-     * a quitação histórica da importação da planilha) menos boletos e prestadores pagos, depois daquele dia.
+     * Caixa real a partir do saldo do banco num dia: o livro-caixa (`CashBook`) depois daquele dia. Entram os
+     * recebimentos de cliente (sem a matriz e sem a quitação histórica da planilha), as contas e os prestadores
+     * pagos e os lançamentos avulsos.
      *
      * @return array{configured: bool, balance: ?int, in: int, out: int, since: ?string}
      */
@@ -164,16 +162,7 @@ final class MonthGoal
             return ['configured' => false, 'balance' => null, 'in' => 0, 'out' => 0, 'since' => null];
         }
 
-        $to = $today->toDateString();
-        $in = (int) ReceivablePayment::query()
-            ->where('paid_on', '>', $since)->where('paid_on', '<=', $to)
-            ->where(fn ($q) => $q->whereNull('legacy_id')->orWhere('legacy_id', 'not like', SpreadsheetImport::PREFIX.'%'))
-            ->whereHas('receivable', fn ($q) => $q->counted())
-            ->sum('amount_cents');
-        $out = (int) Payable::query()->paid()->where('paid_on', '>', $since)->where('paid_on', '<=', $to)->sum('amount_cents')
-            + (int) ProviderPayment::query()->paid()->where('paid_on', '>', $since)->where('paid_on', '<=', $to)->sum('amount_cents');
-
-        return ['configured' => true, 'balance' => ($rules['cash_opening_cents'] ?? 0) + $in - $out, 'in' => $in, 'out' => $out, 'since' => $since];
+        return app(CashBook::class)->balance($since, $rules['cash_opening_cents'], $today->toDateString());
     }
 
     /**

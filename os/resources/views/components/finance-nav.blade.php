@@ -4,6 +4,7 @@
     $links = array_values(array_filter([
         ['finance', 'Painel', 'fa-chart-column'],
         auth()->user()?->can('gestor') ? ['finance.goal', 'Meta do mês', 'fa-bullseye'] : null,
+        ['finance.cash', 'Caixa', 'fa-cash-register'],
         ['finance.receivables', 'A receber', 'fa-hand-holding-dollar'],
         ['finance.payables', 'A pagar', 'fa-file-invoice-dollar'],
         ['finance.payables.monthly', 'Boletos por mês', 'fa-calendar-days'],
