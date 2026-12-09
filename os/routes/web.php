@@ -63,6 +63,8 @@ Route::middleware(['auth', 'auth.session'])->group(function () {
         Route::livewire('/financeiro/contas-fixas', 'pages::auth.finance.recurring')->name('finance.recurring');
         Route::livewire('/financeiro/credito', 'pages::auth.finance.credit')->name('finance.credit');
         Route::livewire('/financeiro/relatorios', 'pages::auth.finance.reports')->name('finance.reports');
+        Route::livewire('/financeiro/fechamento', 'pages::auth.finance.closing')->name('finance.closing');
+        Route::livewire('/financeiro/saldo-anterior', 'pages::auth.finance.opening')->name('finance.opening');
 
         // Conferência de compras (nota fiscal × boleto × peça × OS): o atendimento lança; pagar e aceitar é do gestor.
         Route::livewire('/financeiro/compras', 'pages::auth.finance.purchases.index')->name('finance.purchases');

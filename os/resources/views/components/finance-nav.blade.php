@@ -15,6 +15,8 @@
         ['finance.delinquents', 'Inadimplentes', 'fa-user-clock'],
         ['finance.losses', 'Prejuízos', 'fa-triangle-exclamation'],
         ['finance.reports', 'Relatórios', 'fa-chart-line'],
+        ['finance.closing', 'Fechamento', 'fa-scale-balanced'],
+        ['finance.opening', 'Anterior à virada', 'fa-clock-rotate-left'],
     ]));
     $chip = 'shrink-0 inline-flex items-center gap-2 min-h-11 px-3 rounded-full border text-sm font-semibold whitespace-nowrap';
 @endphp

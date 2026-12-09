@@ -66,7 +66,8 @@ final class CashBook
             'direction' => CashEntry::OUT,
             // Boleto da conferência de compras: vale o valor realmente pago (juros, multa, desconto).
             'amount_cents' => (int) ($slip?->paid_cents ?: $payable->amount_cents),
-            'category' => $payable->category?->value ?? 'pecas',
+            // Boleto de compra anterior à virada (pela emissão): categoria própria, para não parecer "pago sem nota".
+            'category' => $payable->category?->value ?? ($payable->issue_date && Closing::cutover() && $payable->issue_date->toDateString() < Closing::cutover() ? 'compra_anterior' : 'pecas'),
             'description' => mb_substr(trim(($payable->supplier?->name ?? 'Conta').($payable->document_number ? ' · doc. '.$payable->document_number : '').($payable->description ? ' · '.$payable->description : '')), 0, 255),
             'created_by' => $payable->paid_by,
         ]);

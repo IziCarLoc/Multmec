@@ -12,6 +12,10 @@ return [
     'izi_customer_name' => 'Izi Car Locadora',
     'izi_whatsapp' => null,
 
+    // Data de virada (AAAA-MM-DD): dali para frente tudo é lançado no sistema e os relatórios de fechamento só
+    // contam a partir dela. Em branco = ainda não definida (o Gabriel define em Ajustes).
+    'cutover_date' => null,
+
     // WhatsApp da oficina que aparece para o cliente no link do orçamento ("Falar com a oficina").
     // Em branco = usa o telefone da unidade.
     'workshop_whatsapp' => null,

@@ -36,6 +36,9 @@ new #[Title('Ajustes')] class extends Component
 
     public bool $linkGeoRequired = false;
 
+    /** Data de virada (AAAA-MM-DD): os relatórios de fechamento contam a partir dela. */
+    public string $cutoverDate = '';
+
     /** Textos dos termos (modelos para o advogado revisar). */
     public array $texts = [];
 
@@ -51,6 +54,7 @@ new #[Title('Ajustes')] class extends Component
         $this->independentCheck = (bool) Settings::get('final_check_independent');
         $this->workshopWhatsapp = \App\Support\Phone::format((string) Settings::get('workshop_whatsapp'));
         $this->linkGeoRequired = (bool) Settings::get('link_geo_required');
+        $this->cutoverDate = (string) \App\Services\Finance\Closing::cutover();
         $this->texts = collect(array_keys(config('oficina.texts')))->mapWithKeys(fn ($key) => [$key => Settings::text($key)])->all();
     }
 
@@ -127,6 +131,7 @@ new #[Title('Ajustes')] class extends Component
         Settings::set('final_check_independent', $this->independentCheck);
         Settings::set('workshop_whatsapp', \App\Support\Phone::digits($this->workshopWhatsapp) ?: null);
         Settings::set('link_geo_required', $this->linkGeoRequired);
+        Settings::set('cutover_date', preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->cutoverDate) === 1 ? $this->cutoverDate : null);
 
         $this->dispatch('toast', message: 'Regras salvas.', type: 'success');
     }
@@ -308,6 +313,11 @@ new #[Title('Ajustes')] class extends Component
                 <input id="workshopWhatsapp" type="tel" wire:model="workshopWhatsapp" placeholder="(55) 99999-9999" class="{{ $inputClass }}" data-test="whatsapp-oficina">
                 @error('workshopWhatsapp') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 <p class="mt-1 text-xs text-gray-500">É o botão "Falar com a oficina" no link do orçamento. Em branco: usa o telefone da unidade.</p>
+            </div>
+            <div>
+                <label class="{{ $labelClass }}" for="cutoverDate">Data de virada</label>
+                <input id="cutoverDate" type="date" wire:model="cutoverDate" class="{{ $inputClass }}" data-test="data-virada">
+                <p class="mt-1 text-xs text-gray-500">Dali para frente tudo é lançado no sistema: os relatórios de fechamento só contam a partir dela, e boleto de compra emitido antes entra no caixa como "compra anterior à virada".</p>
             </div>
         </div>
         <label class="flex items-start gap-3 min-h-11">
