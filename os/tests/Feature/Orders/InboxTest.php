@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Services\Orders\Inbox;
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsOrders;
 use Tests\TestCase;
@@ -36,6 +37,7 @@ class InboxTest extends TestCase
         [$robson, $joao] = [User::factory()->mecanico()->create(), User::factory()->mecanico()->create()];
         TimeEntry::create(['service_order_id' => $order->id, 'user_id' => $robson->id, 'started_at' => now()->subHour(), 'ended_at' => now()]);
 
+        Settings::set('final_check_independent', true);
         $this->assertNotContains($order->number.' Conferir o serviço', $this->tasks($robson));
         $this->assertContains($order->number.' Conferir o serviço', $this->tasks($joao));
     }

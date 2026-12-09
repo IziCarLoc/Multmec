@@ -19,6 +19,7 @@ use App\Services\Execution\WorkLog;
 use App\Services\Items\OrderItems;
 use App\Services\Orders\StageGate;
 use App\Services\Orders\StageMachine;
+use App\Support\Settings;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -187,6 +188,7 @@ class ExecutionTest extends TestCase
 
     public function test_quem_apontou_tempo_nao_confere(): void
     {
+        Settings::set('final_check_independent', true);
         $order = $this->machine()->move($this->completeWork($this->inExecution()), Stage::EmExecucao, Stage::EmConferencia, $this->robson);
 
         try {
@@ -201,6 +203,18 @@ class ExecutionTest extends TestCase
         $items = app(FinalCheck::class)->start($order, 'expresso', $this->joao);
         $this->assertGreaterThan(5, $items->count());
         $this->assertTrue($items->every(fn ($i) => $i->round === 1));
+    }
+
+    public function test_com_o_ajuste_desligado_quem_fez_confere_e_fica_registrado(): void
+    {
+        $order = $this->machine()->move($this->completeWork($this->inExecution()), Stage::EmExecucao, Stage::EmConferencia, $this->robson);
+        $check = app(FinalCheck::class);
+
+        $this->assertTrue($check->canCheck($order, $this->robson));
+        $this->assertNotContains('Quem conferir não pode ter apontado tempo nesta OS', $this->labels($check->missing($order, $this->robson)));
+        $this->assertGreaterThan(5, $check->start($order, 'expresso', $this->robson)->count());
+        $this->assertTrue($check->release($order->fresh(), $this->robson)->snapshot['conferente_executou']);
+        $this->assertFalse($check->release($order->fresh(), $this->joao)->snapshot['conferente_executou']);
     }
 
     public function test_corrigir_devolve_para_a_execucao_e_a_conferencia_recomeca(): void
@@ -352,6 +366,7 @@ class ExecutionTest extends TestCase
         $this->assertSame(1, $part->media()->count());
 
         $order = $this->machine()->move($this->completeWork($order->fresh()), Stage::EmExecucao, Stage::EmConferencia, $this->robson);
+        Settings::set('final_check_independent', true);
         Livewire::test('pages::auth.orders.final-check', ['order' => $order])->assertSee('não apontou tempo');
 
         $this->actingAs($this->joao);

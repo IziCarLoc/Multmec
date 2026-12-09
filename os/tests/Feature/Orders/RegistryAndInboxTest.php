@@ -9,6 +9,7 @@ use App\Models\Vehicle;
 use App\Services\Orders\Inbox;
 use App\Services\Registry\IziFleetImport;
 use App\Support\Phone;
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\BuildsOrders;
 use Tests\TestCase;
@@ -75,6 +76,10 @@ class RegistryAndInboxTest extends TestCase
         $conferirDeOutro = $this->order(Stage::EmConferencia, ['responsible_id' => $robson->id]);
 
         $inbox = app(Inbox::class);
+
+        // Ajuste desligado (padrão): quem fez o serviço também vê a conferência dele.
+        $this->assertContains($conferirDoRobson->id, $inbox->for($robson)->pluck('order.id')->all());
+        Settings::set('final_check_independent', true);
 
         $atendimento = $inbox->for(User::factory()->atendimento()->create())->pluck('order.id')->all();
         $this->assertSame([$aberta->id], $atendimento);

@@ -22,6 +22,10 @@ return [
     // Valor padrão do diagnóstico cobrado (centavos). Em branco = combinar caso a caso.
     'diagnosis_fee_cents' => null,
 
+    // Conferência final por outra pessoa: ligado, quem apontou tempo na OS não confere o serviço dela.
+    // Desligado enquanto a oficina tem dois mecânicos (decisão do Gabriel, dez/2026); ligar quando houver chefe de oficina.
+    'final_check_independent' => false,
+
     // Cor da marcação de torque usada na oficina (vai no termo de garantia). Em branco até a oficina definir.
     'torque_mark_color' => null,
 

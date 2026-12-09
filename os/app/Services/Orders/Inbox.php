@@ -10,6 +10,7 @@ use App\Models\ServiceOrder;
 use App\Models\TimeEntry;
 use App\Models\User;
 use App\Services\Budgets\Budgets;
+use App\Services\Execution\FinalCheck;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 
@@ -55,12 +56,13 @@ final class Inbox
         };
 
         // Conferência é de quem não apontou tempo na OS (as OS em que a pessoa apontou, numa consulta só).
+        $independent = FinalCheck::independent();
         $worked = TimeEntry::query()->where('user_id', $user->id)->distinct()->pluck('service_order_id')->flip();
         $orders = ServiceOrder::query()->with(['vehicle', 'customer', 'responsible'])
             ->inStage(...array_map(fn (string $stage) => Stage::from($stage), array_keys($tasks)))
             ->orderBy('stage_changed_at')
             ->get()
-            ->reject(fn (ServiceOrder $order) => $order->stage === Stage::EmConferencia && $worked->has($order->id))
+            ->reject(fn (ServiceOrder $order) => $order->stage === Stage::EmConferencia && $independent && $worked->has($order->id))
             ->map(fn (ServiceOrder $order) => ['order' => $order, 'task' => $tasks[$order->stage->value]]);
 
         if ($user->isGestor()) {

@@ -13,6 +13,7 @@ use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Services\Budgets\Budgets;
 use App\Services\Media\MediaStore;
+use App\Support\Settings;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\UploadedFile;
@@ -87,10 +88,16 @@ final class FinalCheck
         }
     }
 
+    /** Ajuste "conferência por outra pessoa": ligado, quem apontou tempo na OS não confere o serviço dela. */
+    public static function independent(): bool
+    {
+        return (bool) Settings::get('final_check_independent');
+    }
+
     /** Quem pode conferir: o perfil oficina (ou gestor) que não apontou tempo nesta OS. */
     public function canCheck(ServiceOrder $order, User $user): bool
     {
-        return Gate::forUser($user)->allows('oficina') && ! $this->log->workedOn($order, $user);
+        return Gate::forUser($user)->allows('oficina') && ! (self::independent() && $this->log->workedOn($order, $user));
     }
 
     /** Escolhe o modelo e copia os itens para a rodada atual (trocar de modelo só antes de responder). */
@@ -235,7 +242,7 @@ final class FinalCheck
         $missing = [];
         $items = $this->items($order);
 
-        if ($by && $this->log->workedOn($order, $by)) {
+        if ($by && self::independent() && $this->log->workedOn($order, $by)) {
             $missing[] = ['label' => 'Quem conferir não pode ter apontado tempo nesta OS', 'tab' => 'conferencia', 'field' => null];
         }
 
@@ -298,6 +305,7 @@ final class FinalCheck
             'itens' => $this->items($order)->map(fn (OrderChecklistItem $i) => ['secao' => $i->section, 'item' => $i->label, 'resposta' => $i->state])->all(),
             'rodas' => $order->media()->where('kind', MediaKind::Roda->value)->whereNull('replaced_at')->get()->map(fn (Media $m) => ['roda' => $m->position, 'sha256' => $m->original_sha256])->all(),
             'test_drive' => $order->test_drive_ended_at ? ['km_antes' => $order->test_drive_km_before, 'km_depois' => $order->test_drive_km_after, 'motorista' => $order->test_drive_driver_id, 'trajeto' => $order->test_drive_route] : null,
+            'conferente_executou' => $this->log->workedOn($order, $by),
             'usou_algo_alem' => ['resposta' => $order->supplies_answer, 'por' => $order->supplies_answered_by, 'em' => $order->supplies_answered_at?->toDateTimeString()],
             'torque' => $order->has_wheel_work ? ['nm' => $order->torque_nm, 'torquimetro' => $order->torque_wrench] : null,
         ];
@@ -351,7 +359,7 @@ final class FinalCheck
             throw new DomainException('A conferência é feita pela oficina.');
         }
 
-        if ($this->log->workedOn($order, $by)) {
+        if (self::independent() && $this->log->workedOn($order, $by)) {
             throw new DomainException('Quem apontou tempo nesta OS não confere o serviço dela. Chame outro mecânico.');
         }
     }

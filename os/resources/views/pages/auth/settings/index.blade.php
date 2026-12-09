@@ -30,6 +30,8 @@ new #[Title('Ajustes')] class extends Component
 
     public string $torqueColor = '';
 
+    public bool $independentCheck = false;
+
     /** Textos dos termos (modelos para o advogado revisar). */
     public array $texts = [];
 
@@ -42,6 +44,7 @@ new #[Title('Ajustes')] class extends Component
         $this->warrantyKm = Settings::int('warranty_km');
         $this->diagnosisFee = Settings::int('diagnosis_fee_cents');
         $this->torqueColor = (string) Settings::get('torque_mark_color');
+        $this->independentCheck = (bool) Settings::get('final_check_independent');
         $this->texts = collect(array_keys(config('oficina.texts')))->mapWithKeys(fn ($key) => [$key => Settings::text($key)])->all();
     }
 
@@ -114,6 +117,7 @@ new #[Title('Ajustes')] class extends Component
         Settings::set('warranty_km', $this->warrantyKm ?: null);
         Settings::set('diagnosis_fee_cents', $this->diagnosisFee ?: null);
         Settings::set('torque_mark_color', trim($this->torqueColor) ?: null);
+        Settings::set('final_check_independent', $this->independentCheck);
 
         $this->dispatch('toast', message: 'Regras salvas.', type: 'success');
     }
@@ -289,6 +293,10 @@ new #[Title('Ajustes')] class extends Component
                 <p class="mt-1 text-xs text-gray-500">Vai no termo de garantia. Em branco até a oficina definir.</p>
             </div>
         </div>
+        <label class="flex items-start gap-3 min-h-11">
+            <input type="checkbox" wire:model="independentCheck" class="mt-1 size-5 rounded border-gray-300 text-brand-600" data-test="conferencia-independente">
+            <span>Conferência final por outra pessoa<span class="block text-xs text-gray-500">Ligado: quem apontou tempo na OS não confere o serviço dela. Desligado: o próprio mecânico pode conferir, e fica registrado que foi ele.</span></span>
+        </label>
         <div class="flex justify-end"><button type="submit" class="{{ $btnPrimary }}">Salvar regras</button></div>
     </form>
 
