@@ -120,7 +120,16 @@ final class Invoices
     public function createManual(array $data, User $by): PurchaseInvoice
     {
         return DB::transaction(function () use ($data, $by) {
-            $number = (string) preg_replace('/^0+(?=\d)/', '', (string) preg_replace('/\D/', '', (string) ($data['number'] ?? '')));
+            // Compra sem nota fiscal: não tem número nem chave; ganha um número interno "SN…" só para aparecer na lista.
+            $noDocument = ! empty($data['no_document']);
+            $number = $noDocument
+                ? 'SN'.((int) PurchaseInvoice::query()->max('id') + 1)
+                : (string) preg_replace('/^0+(?=\d)/', '', (string) preg_replace('/\D/', '', (string) ($data['number'] ?? '')));
+
+            if ($noDocument) {
+                $data['key'] = null;
+                $data['series'] = '';
+            }
 
             if ($number === '') {
                 throw new DomainException('Informe o número da nota.');
@@ -202,7 +211,7 @@ final class Invoices
                 'issuer_cnpj' => $supplier->document ?: ($cnpj ?? $key['issuer_cnpj'] ?? null), 'issuer_name' => $supplier->name,
                 'recipient_cnpj' => $recipient, 'additional_info' => trim((string) ($data['info'] ?? '')) ?: null,
                 'purpose' => array_key_exists($data['purpose'] ?? '', PurchaseInvoice::PURPOSES) ? $data['purpose'] : 'normal',
-                'source' => PurchaseInvoice::SOURCE_MANUAL, 'installments' => $installments,
+                'source' => PurchaseInvoice::SOURCE_MANUAL, 'no_document' => $noDocument, 'installments' => $installments,
                 'items' => [['item_number' => 1, 'description' => 'Peças (total da nota)', 'quantity' => 1.0, 'unit_price_cents' => $total, 'total_cents' => $total, 'base_cost_cents' => $total]],
             ], $by);
         });
@@ -441,7 +450,7 @@ final class Invoices
             'purpose' => $data['purpose'] ?? 'normal', 'status' => $data['status'] ?? PurchaseInvoice::ACTIVE,
             'canceled_source' => ($data['status'] ?? null) === PurchaseInvoice::CANCELED ? 'sefaz' : null, 'protocol_status' => $data['protocol_status'] ?? null,
             'nature' => isset($data['nature']) ? mb_substr($data['nature'], 0, 120) : null, 'additional_info' => $data['additional_info'] ?? null,
-            'source' => $data['source'], 'xml_sha256' => $data['hash'] ?? null, 'xml_gz' => $data['xml_gz'] ?? null,
+            'source' => $data['source'], 'no_document' => ! empty($data['no_document']), 'xml_sha256' => $data['hash'] ?? null, 'xml_gz' => $data['xml_gz'] ?? null,
             'created_by' => $by->id, 'created_role' => PurchaseSettings::role($by),
         ]);
 

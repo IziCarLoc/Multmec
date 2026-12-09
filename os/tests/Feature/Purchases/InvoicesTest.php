@@ -42,6 +42,23 @@ class InvoicesTest extends TestCase
         return $this->invoices()->createManual($data + ['supplier_name' => self::SUPPLIER_NAME, 'issue_date' => '2026-10-01'], $by ?? $this->gestor());
     }
 
+    public function test_compra_sem_nota_nao_pede_numero_e_fica_marcada(): void
+    {
+        $first = $this->manual(['no_document' => true, 'total' => '85,00', 'number' => '', 'key' => '']);
+        $second = $this->manual(['no_document' => true, 'total' => '40,00']);
+
+        $this->assertTrue($first->no_document);
+        $this->assertNull($first->access_key);
+        $this->assertStringStartsWith('SN', $first->number);
+        $this->assertNotSame($first->number, $second->number);
+        $this->assertStringStartsWith('Compra sem nota', $first->label());
+        $this->assertSame(2, PurchaseInvoice::query()->where('no_document', true)->count());
+
+        // Nota de verdade continua pedindo o número.
+        $this->expectExceptionMessage('Informe o número da nota.');
+        $this->manual(['total' => '85,00', 'number' => '']);
+    }
+
     public function test_importar_cria_nota_parcelas_e_itens_com_o_frete_rateado_e_nao_duplica(): void
     {
         $xml = $this->nfeXml(['number' => 77, 'freight' => 30.0, 'installments' => [['due' => '2026-10-31', 'amount' => 330]], 'items' => [

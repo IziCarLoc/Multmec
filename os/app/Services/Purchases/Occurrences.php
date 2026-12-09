@@ -590,8 +590,10 @@ final class Occurrences
 
             if ($invoice->source === PurchaseInvoice::SOURCE_MANUAL && ! $invoice->access_key && $invoice->total_cents >= 10000) {
                 $add([...$base, 'type' => 'nota_sem_chave', 'severity' => 'baixa', 'amount_cents' => $invoice->total_cents,
-                    'title' => 'Nota digitada sem chave de acesso',
-                    'detail' => $label.' foi lançada à mão. Sem a chave de 44 dígitos não dá para provar que ela existe; peça o XML ou consulte o portal da NF-e.']);
+                    'title' => $invoice->no_document ? 'Compra sem nota fiscal' : 'Nota digitada sem chave de acesso',
+                    'detail' => $invoice->no_document
+                        ? $label.' foi lançada como compra sem nota fiscal. Peça a nota ao fornecedor; quando ela chegar, importe o XML.'
+                        : $label.' foi lançada à mão. Sem a chave de 44 dígitos não dá para provar que ela existe; peça o XML ou consulte o portal da NF-e.']);
             }
 
             // Peças sem destino depois do prazo.

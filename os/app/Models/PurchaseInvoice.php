@@ -33,7 +33,7 @@ class PurchaseInvoice extends Model
         'supplier_id', 'access_key', 'number', 'series', 'issue_date', 'total_cents', 'total_with_taxes_cents', 'products_cents',
         'freight_cents', 'discount_cents', 'paid_upfront', 'payee_cnpj', 'group_company_id', 'issuer_cnpj', 'issuer_name',
         'recipient_cnpj', 'recipient_name', 'purpose', 'status', 'canceled_source', 'protocol_status', 'nature', 'additional_info',
-        'source', 'xml_sha256', 'xml_gz', 'portal_checked_on', 'portal_status', 'portal_amount_cents', 'portal_issue_date',
+        'source', 'no_document', 'xml_sha256', 'xml_gz', 'portal_checked_on', 'portal_status', 'portal_amount_cents', 'portal_issue_date',
         'portal_recipient', 'portal_checked_by', 'portal_checked_role', 'notes', 'created_by', 'created_role',
     ];
 
@@ -52,6 +52,7 @@ class PurchaseInvoice extends Model
             'discount_cents' => 'integer',
             'portal_amount_cents' => 'integer',
             'paid_upfront' => 'boolean',
+            'no_document' => 'boolean',
         ];
     }
 
@@ -118,6 +119,10 @@ class PurchaseInvoice extends Model
     /** "Nota 4321" ou "Nota 4321 série 2". */
     public function label(): string
     {
+        if ($this->no_document) {
+            return 'Compra sem nota '.$this->number;
+        }
+
         return 'Nota '.$this->number.($this->series !== '' && $this->series !== '1' ? ' série '.$this->series : '');
     }
 

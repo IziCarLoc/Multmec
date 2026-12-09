@@ -165,6 +165,7 @@ class ItemsAndQuotesTest extends TestCase
 
         $this->assertStringContainsString('*Cotação COT-'.now()->year.'-0001*', $message);
         $this->assertStringContainsString($order->vehicle->plateFormatted(), $message);
+        $this->assertStringContainsString('Referência do pedido: OS '.$order->number, $message);
         $this->assertStringContainsString('9BGKS48U0LG123456', $message);
         $this->assertStringContainsString('Bieleta dianteira esquerda · qtd 1 · cód. 52098765 · marca preferida Nakata', $message);
         $this->assertStringContainsString('Prazo máximo de entrega: hoje até 17h', $message);

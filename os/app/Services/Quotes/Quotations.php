@@ -91,6 +91,8 @@ final class Quotations
 
         $lines = [
             '*Cotação '.$request->code.'* · '.($order->unit->trade_name ?? 'Oficina'),
+            // Referência do pedido: só o número da OS (nunca dado do cliente), para a nota chegar identificada.
+            'Referência do pedido: '.$order->label().' (por favor, coloque na nota)',
             '',
             'Veículo: '.collect([$vehicle->brand_model, $vehicle->year, $vehicle->engine ? 'motor '.$vehicle->engine : null])->filter()->implode(' · '),
             'Placa: '.$vehicle->plateFormatted().($vehicle->chassis ? ' · Chassi: '.$vehicle->chassis : ''),

@@ -103,10 +103,11 @@ new #[Title('Notas de compra')] class extends Component
         $term = trim($this->search);
 
         return PurchaseInvoice::query()->with(['supplier:id,name', 'groupCompany:id,name'])
-            ->select(['id', 'supplier_id', 'access_key', 'number', 'series', 'issue_date', 'total_cents', 'purpose', 'status', 'source', 'group_company_id', 'portal_status'])
+            ->select(['id', 'supplier_id', 'access_key', 'number', 'series', 'issue_date', 'total_cents', 'purpose', 'status', 'source', 'no_document', 'group_company_id', 'portal_status'])
             ->addSelect(['linked_cents' => PurchaseLink::query()->selectRaw('COALESCE(SUM(amount_cents), 0)')->whereColumn('purchase_invoice_id', 'purchase_invoices.id')])
             ->when($term !== '', fn ($q) => $q->where(fn ($w) => $w->where('number', 'like', '%'.ltrim($term, '0').'%')->orWhere('access_key', 'like', '%'.preg_replace('/\s+/', '', $term).'%')
                 ->orWhereHas('supplier', fn ($s) => $s->where('name', 'like', '%'.$term.'%'))))
+            ->when($this->filter === 'sem_nota', fn ($q) => $q->where('no_document', true))
             ->when($this->filter === 'digitadas', fn ($q) => $q->where('source', PurchaseInvoice::SOURCE_MANUAL))
             ->orderByDesc('issue_date')->orderByDesc('id')->limit(300)->get()
             ->map(function (PurchaseInvoice $invoice) {
@@ -238,7 +239,7 @@ new #[Title('Notas de compra')] class extends Component
     {
         $this->resetErrorBag();
         $this->reset('danfeText', 'danfeRead', 'newSupplier', 'installments');
-        $this->form = ['supplier_id' => '', 'supplier_name' => '', 'issuer_cnpj' => '', 'number' => '', 'series' => '1', 'issue_date' => '', 'total' => '', 'key' => '', 'recipient_cnpj' => '', 'info' => ''];
+        $this->form = ['supplier_id' => '', 'supplier_name' => '', 'issuer_cnpj' => '', 'number' => '', 'series' => '1', 'issue_date' => '', 'total' => '', 'key' => '', 'recipient_cnpj' => '', 'info' => '', 'no_document' => false];
         $this->creating = true;
     }
 
@@ -296,7 +297,7 @@ new #[Title('Notas de compra')] class extends Component
         $data = [
             'supplier_id' => ! $this->newSupplier && ctype_digit((string) ($this->form['supplier_id'] ?? '')) ? (int) $this->form['supplier_id'] : null,
             'supplier_name' => $this->newSupplier ? ($this->form['supplier_name'] ?? '') : '',
-            'issuer_cnpj' => $this->form['issuer_cnpj'] ?? '', 'number' => $this->form['number'] ?? '', 'series' => $this->form['series'] ?? '',
+            'issuer_cnpj' => $this->form['issuer_cnpj'] ?? '', 'no_document' => ! empty($this->form['no_document']), 'number' => $this->form['number'] ?? '', 'series' => $this->form['series'] ?? '',
             'issue_date' => $this->form['issue_date'] ?? '', 'total' => (string) ($this->form['total'] ?? ''), 'key' => $this->form['key'] ?? '',
             'recipient_cnpj' => $this->form['recipient_cnpj'] ?? '', 'info' => $this->form['info'] ?? '',
             'installments' => array_map(fn ($i) => ['due_date' => $i['due_date'] ?? '', 'amount' => (string) ($i['amount'] ?? '')], $this->installments),
@@ -306,7 +307,7 @@ new #[Title('Notas de compra')] class extends Component
             $this->creating = false;
             unset($this->invoices);
             $this->open($invoice->id);
-            $this->dispatch('toast', message: 'Nota lançada. Consulte a chave no portal da NF-e para ela valer como prova.', type: 'success');
+            $this->dispatch('toast', message: $invoice->no_document ? 'Compra sem nota lançada. Ela aparece marcada "sem nota" na lista e nos relatórios.' : 'Nota lançada. Consulte a chave no portal da NF-e para ela valer como prova.', type: 'success');
         }
     }
 
@@ -491,6 +492,7 @@ new #[Title('Notas de compra')] class extends Component
             <option value="sem_boleto">Sem boleto</option>
             <option value="sem_destino">Peças sem destino</option>
             <option value="digitadas">Digitadas (sem XML)</option>
+            <option value="sem_nota">Compras sem nota</option>
         </select>
     </div>
 
@@ -505,7 +507,8 @@ new #[Title('Notas de compra')] class extends Component
                         @if ($invoice->purpose === 'devolucao') <span class="{{ $pill }} bg-gray-100 dark:bg-gray-700">devolução</span> @endif
                         @if ($invoice->isActive() && $invoice->generatesCharge() && $invoice->balance_cents > 5) <span class="{{ $pill }} bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">sem boleto {{ $money($invoice->balance_cents) }}</span> @endif
                         @if ($invoice->isActive() && $invoice->generatesCharge() && $invoice->without_destination) <span class="{{ $pill }} bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">peças sem destino</span> @endif
-                        @if ($invoice->source === 'manual') <span class="{{ $pill }} bg-gray-100 dark:bg-gray-700">{{ $invoice->access_key ? 'sem XML, com chave' : 'digitada' }}</span> @endif
+                        @if ($invoice->no_document) <span class="{{ $pill }} bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200">sem nota</span>
+                        @elseif ($invoice->source === 'manual') <span class="{{ $pill }} bg-gray-100 dark:bg-gray-700">{{ $invoice->access_key ? 'sem XML, com chave' : 'digitada' }}</span> @endif
                         @if ($invoice->groupCompany) <span class="{{ $pill }} bg-brand-50 text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">em nome da {{ $invoice->groupCompany->name }}</span> @endif
                     </p>
                 </div>
@@ -570,6 +573,7 @@ new #[Title('Notas de compra')] class extends Component
                 @endif
             </div>
             @error('form') <p class="text-sm text-red-600" data-test="erro-form">{{ $message }}</p> @enderror
+            <label class="flex items-center gap-2 min-h-11 font-semibold"><input type="checkbox" wire:model.live="form.no_document" class="size-5 rounded border-gray-300 text-brand-600" data-test="compra-sem-nota"> Compra sem nota fiscal (o número e a chave não são pedidos; fica marcada "sem nota")</label>
             <div class="grid gap-3 sm:grid-cols-2">
                 <div class="sm:col-span-2">
                     <label class="{{ $labelClass }}" for="nf-forn">Fornecedor</label>
@@ -591,6 +595,7 @@ new #[Title('Notas de compra')] class extends Component
                         <x-document-input id="nf-cnpj" model="form.issuer_cnpj" letters placeholder="00.000.000/0000-00" />
                     </div>
                 @endif
+                @if (empty($form['no_document']))
                 <div class="sm:col-span-2">
                     <label class="{{ $labelClass }}" for="nf-chave">Chave de acesso (44 números, opcional)</label>
                     <input id="nf-chave" type="text" wire:model="form.key" maxlength="60" class="{{ $inputClass }} font-mono" placeholder="0000 0000 0000 …" data-test="nota-chave">
@@ -605,6 +610,7 @@ new #[Title('Notas de compra')] class extends Component
                         <input id="nf-serie" type="text" inputmode="numeric" wire:model="form.series" maxlength="4" class="{{ $inputClass }}">
                     </div>
                 </div>
+                @endif
                 <div>
                     <label class="{{ $labelClass }}" for="nf-emis">Data de emissão</label>
                     <input id="nf-emis" type="date" wire:model="form.issue_date" class="{{ $inputClass }}" data-test="nota-emissao">
