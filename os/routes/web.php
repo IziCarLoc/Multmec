@@ -18,6 +18,7 @@ Route::middleware('guest')->group(function () {
 
 // Orçamento para o cliente responder sem login. Abrir não muda nada; só o botão grava a resposta.
 Route::get('/orcamento/{token}/midia/{media}/{variant}', [PublicBudgetMediaController::class, 'show'])->where('token', '[A-Za-z0-9]{20,80}')->whereNumber('media')->middleware('throttle:120,1')->name('budget.public.media');
+Route::get('/orcamento/{token}/assinado.pdf', [PublicBudgetMediaController::class, 'signed'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:20,1')->name('budget.public.signed');
 Route::livewire('/orcamento/{token}', 'pages::public.budget')->where('token', '[A-Za-z0-9]{20,80}')->middleware('throttle:30,1')->name('budget.public');
 
 Route::middleware(['auth', 'auth.session'])->group(function () {

@@ -155,6 +155,48 @@
         <p class="sign"><img src="{{ $signatureImage }}" alt=""></p>
     @endif
     <p class="hash">Resposta: SHA-256 {{ $consent->snapshot_sha256 }}</p>
+
+    <div style="page-break-before: always;"></div>
+    <h2>Trilha do aceite eletrônico</h2>
+    <table class="data">
+        <tr><td class="k">Documento</td><td>{{ $title }} · {{ $s['os'] }} · placa {{ $s['veiculo']['placa'] }}</td></tr>
+        <tr><td class="k">Resposta</td><td>{{ $budget->status === Budget::STATUS_APPROVED ? 'Aprovado' : 'Recusado' }} em {{ $consent->signed_at?->format('d/m/Y H:i:s') }} (hora do servidor) · {{ Budget::METHODS[$budget->decision_method] ?? $budget->decision_method }}</td></tr>
+        <tr><td class="k">Quem</td><td>{{ $consent->signer_name }}{{ $consent->maskedDocument() ? ' · '.$consent->maskedDocument() : '' }}{{ $consent->signer_relation ? ' · '.$consent->signer_relation : '' }}</td></tr>
+        @if ($link)
+            <tr><td class="k">Link enviado</td><td>{{ $link->created_at?->format('d/m/Y H:i:s') }}{{ $link->sent_to_phone ? ' para o telefone '.\App\Support\Phone::format($link->sent_to_phone) : '' }} · validade até {{ $link->expires_at?->format('d/m/Y H:i') }}</td></tr>
+        @endif
+        @if ($consent->ip)
+            <tr><td class="k">IP da resposta</td><td>{{ $consent->ip }}</td></tr>
+            <tr><td class="k">Aparelho</td><td>{{ $consent->user_agent }}</td></tr>
+        @endif
+        @if ($consent->geoLabel())
+            <tr><td class="k">Localização</td><td>{{ $consent->geoLabel() }}{{ $consent->geo_status === \App\Models\Consent::GEO_OBTAINED ? ' · informada pelo aparelho do cliente' : '' }}</td></tr>
+        @endif
+        @if ($budget->replaced_parts_wanted !== null)
+            <tr><td class="k">Peças trocadas</td><td>{{ $budget->replaced_parts_wanted ? 'o cliente quer levar' : 'a oficina pode descartar' }}</td></tr>
+        @endif
+        @if ($budget->non_original_authorized)
+            <tr><td class="k">Peça não original</td><td>autorizada pelo cliente</td></tr>
+        @endif
+    </table>
+
+    @if ($visits->isNotEmpty())
+        <h2>Aberturas do link</h2>
+        <table class="items">
+            <tr><th>Quando (hora do servidor)</th><th>IP</th><th>Aparelho</th></tr>
+            @foreach ($visits as $visit)
+                <tr><td>{{ $visit->created_at?->format('d/m/Y H:i:s') }}</td><td>{{ $visit->ip }}</td><td>{{ \Illuminate\Support\Str::limit((string) $visit->user_agent, 80) }}</td></tr>
+            @endforeach
+        </table>
+    @endif
+
+    <h2>Conferência de integridade (SHA-256)</h2>
+    <p class="hash">Orçamento enviado: {{ $hash }}</p>
+    <p class="hash">Resposta (orçamento + decisão): {{ $consent->snapshot_sha256 }}</p>
+    @if ($consent->signature_sha256)
+        <p class="hash">Imagem da assinatura: {{ $consent->signature_sha256 }}</p>
+    @endif
+    <p class="hash">Texto de autorização aceito: {{ $consent->legal_text_sha256 }}</p>
 @endif
 
 <p class="hash" style="margin-top: 4mm;">Orçamento: SHA-256 {{ $hash }}</p>

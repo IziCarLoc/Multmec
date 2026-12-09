@@ -5,6 +5,7 @@ namespace Tests\Feature\Orders;
 use App\Enums\MediaKind;
 use App\Enums\Stage;
 use App\Models\Budget;
+use App\Models\Consent;
 use App\Models\OrderItem;
 use App\Models\ServiceOrder;
 use App\Models\Supplier;
@@ -13,6 +14,7 @@ use App\Services\Budgets\BudgetMedia;
 use App\Services\Budgets\Budgets;
 use App\Services\Media\MediaStore;
 use App\Services\Orders\StageMachine;
+use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -168,12 +170,18 @@ class BudgetScreensTest extends TestCase
             ->assertSee('Falar com a oficina')
             ->set('signerName', 'Cliente de Teste')
             ->set('signerDocument', self::CPF)
-            ->call('approve')
+            ->call('approve', $this->inkSignature())
+            ->assertHasErrors('signerName')
+            ->set('agreed', true)
+            ->call('approve', $this->inkSignature())
             ->assertHasErrors('signerName')
             ->set('replacedParts', 'sim')
             ->call('approve')
+            ->assertHasErrors('signerName')
+            ->call('approve', $this->inkSignature(), ['status' => 'nao_autorizada'])
             ->assertSet('answered', 'aprovado')
-            ->assertSee('Orçamento aprovado');
+            ->assertSee('Orçamento aprovado')
+            ->assertSee('Baixar o orçamento assinado');
 
         $this->assertSame(Stage::Aprovada, $order->fresh()->stage);
         $this->assertSame([OrderItem::APPROVED, OrderItem::APPROVED], [$part->fresh()->approval, $service->fresh()->approval]);
@@ -214,7 +222,7 @@ class BudgetScreensTest extends TestCase
             $screen->call('approve');
         }
 
-        $screen->set('signerName', 'Cliente de Teste')->set('signerDocument', self::CPF)->set('replacedParts', 'nao')->call('approve')->assertHasErrors('signerName');
+        $screen->set('signerName', 'Cliente de Teste')->set('signerDocument', self::CPF)->set('replacedParts', 'nao')->set('agreed', true)->call('approve', $this->inkSignature())->assertHasErrors('signerName');
         $this->assertSame(Budget::STATUS_SENT, $link->budget->fresh()->status);
     }
 
@@ -311,5 +319,92 @@ class BudgetScreensTest extends TestCase
             ->assertSee('Aprovado')
             ->assertSee('Recusado pelo cliente')
             ->assertDontSee('R$');
+    }
+
+    public function test_aceite_pelo_link_grava_assinatura_localizacao_telefone_e_pdf_assinado_com_trilha(): void
+    {
+        Storage::fake('local');
+        $order = $this->quotingOrder();
+        $giovana = User::factory()->atendimento()->create();
+        $budget = $this->sentBudget($order, $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+        $this->get('/orcamento/'.$link->token)->assertOk();
+
+        // Antes da resposta não existe PDF assinado.
+        $this->get('/orcamento/'.$link->token.'/assinado.pdf')->assertNotFound();
+
+        Livewire::test('pages::public.budget', ['token' => $link->token])
+            ->set('signerName', 'Cliente de Teste')->set('signerDocument', self::CPF)->set('replacedParts', 'nao')->set('agreed', true)
+            ->call('approve', $this->inkSignature(), ['status' => 'obtida', 'lat' => -29.6842, 'lng' => -53.8069, 'accuracy' => 24.6])
+            ->assertSet('answered', 'aprovado');
+
+        $budget->refresh();
+        $consent = $budget->consent;
+        $this->assertSame(Consent::METHOD_LINK, $consent->method);
+        $this->assertSame([Consent::GEO_OBTAINED, -29.6842, -53.8069, 25], [$consent->geo_status, $consent->geo_lat, $consent->geo_lng, $consent->geo_accuracy_m]);
+        $this->assertSame($link->fresh()->sent_to_phone, $consent->signer_phone);
+        $this->assertNotNull($consent->signature_sha256);
+        Storage::disk('local')->assertExists($consent->signature_path);
+        $this->assertSame($budget->snapshot_sha256, $consent->snapshot['orcamento_sha256']);
+
+        // O PDF assinado sai pelo mesmo link, fica guardado e não muda mais.
+        $first = $this->get('/orcamento/'.$link->token.'/assinado.pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+        $budget->refresh();
+        $this->assertSame(hash('sha256', $first), $budget->signed_pdf_sha256);
+        Storage::disk('local')->assertExists($budget->signed_pdf_path);
+        $this->assertSame($first, $this->get('/orcamento/'.$link->token.'/assinado.pdf')->getContent());
+
+        // Outro token não baixa nada; o atendimento vê a localização e baixa o mesmo arquivo.
+        $this->get('/orcamento/'.str_repeat('b', 43).'/assinado.pdf')->assertNotFound();
+        Livewire::actingAs($giovana)->test('pages::auth.orders.budget', ['order' => $order->fresh()])->assertSee('Localização')->assertSee('PDF assinado');
+        $this->assertSame($first, $this->actingAs($giovana)->get(route('orders.budget.pdf', [$order, $budget]).'?assinado=1')->getContent());
+    }
+
+    public function test_cliente_assina_com_a_localizacao_negada_e_so_trava_se_o_ajuste_exigir(): void
+    {
+        Storage::fake('local');
+        $giovana = User::factory()->atendimento()->create();
+        $data = ['signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false, 'signature' => $this->inkSignature()];
+
+        // Padrão: negar a localização não impede; fica gravado que não autorizou. Coordenada absurda não entra.
+        $budget = $this->sentBudget($this->quotingOrder(), $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+        app(Budgets::class)->answerByLink($link, true, $data + ['geo' => ['status' => 'nao_autorizada', 'lat' => 1, 'lng' => 2]], '200.1.2.3', 'Android');
+        $consent = $budget->fresh()->consent;
+        $this->assertSame([Consent::GEO_DENIED, null, null], [$consent->geo_status, $consent->geo_lat, $consent->geo_lng]);
+
+        $budget = $this->sentBudget($this->quotingOrder(), $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+        app(Budgets::class)->answerByLink($link, true, $data + ['geo' => ['status' => 'obtida', 'lat' => 500, 'lng' => 2]], '200.1.2.3', 'Android');
+        $this->assertSame(Consent::GEO_UNAVAILABLE, $budget->fresh()->consent->geo_status);
+
+        // Sem assinatura desenhada não aprova.
+        $budget = $this->sentBudget($this->quotingOrder(), $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+
+        try {
+            app(Budgets::class)->answerByLink($link, true, ['signature' => null] + $data, '200.1.2.3', 'Android');
+            $this->fail('Sem assinatura não aprova.');
+        } catch (\DomainException) {
+            $this->assertSame(Budget::STATUS_SENT, $budget->fresh()->status);
+        }
+
+        // Ajuste ligado: sem localização não aprova pelo link; com ela, aprova. A recusa nunca pede.
+        Settings::set('link_geo_required', true);
+
+        try {
+            app(Budgets::class)->answerByLink($link, true, $data + ['geo' => ['status' => 'nao_autorizada']], '200.1.2.3', 'Android');
+            $this->fail('Com o ajuste ligado, a localização é exigida.');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('localização', $e->getMessage());
+        }
+
+        app(Budgets::class)->answerByLink($link->fresh(), true, $data + ['geo' => ['status' => 'obtida', 'lat' => -29.7, 'lng' => -53.8, 'accuracy' => 10]], '200.1.2.3', 'Android');
+        $this->assertSame(Budget::STATUS_APPROVED, $budget->fresh()->status);
+
+        $budget = $this->sentBudget($this->quotingOrder(), $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+        app(Budgets::class)->answerByLink($link, false, ['reason' => 'ficou caro', 'signer_name' => 'Cliente de Teste'], '200.1.2.3', 'Android');
+        $this->assertSame(Budget::STATUS_REFUSED, $budget->fresh()->status);
     }
 }

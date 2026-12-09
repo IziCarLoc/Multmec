@@ -584,11 +584,61 @@ final class Budgets
                 }
             }
 
-            $budget = $this->decide($budget, $approve, ['method' => 'link'] + $data, null, $ip, $userAgent);
+            $budget = $this->decide($budget, $approve, ['method' => 'link', 'sent_to_phone' => $fresh->sent_to_phone] + $data, null, $ip, $userAgent);
             $fresh->update(['used_at' => now()]);
 
             return $budget;
         });
+    }
+
+    /**
+     * Localização informada pelo aparelho do cliente no aceite pelo link. Vem do navegador (não dá para
+     * conferir): guarda o que veio, dentro dos limites, ou o motivo de não ter vindo.
+     *
+     * @return array{geo_status: string, geo_lat: ?float, geo_lng: ?float, geo_accuracy_m: ?int}
+     */
+    private static function geo(mixed $geo): array
+    {
+        $none = ['geo_lat' => null, 'geo_lng' => null, 'geo_accuracy_m' => null];
+        $geo = is_array($geo) ? $geo : [];
+        $lat = $geo['lat'] ?? null;
+        $lng = $geo['lng'] ?? null;
+
+        if (($geo['status'] ?? null) === Consent::GEO_OBTAINED && is_numeric($lat) && is_numeric($lng) && abs((float) $lat) <= 90 && abs((float) $lng) <= 180) {
+            return [
+                'geo_status' => Consent::GEO_OBTAINED,
+                'geo_lat' => round((float) $lat, 7),
+                'geo_lng' => round((float) $lng, 7),
+                'geo_accuracy_m' => is_numeric($geo['accuracy'] ?? null) ? (int) min(1_000_000, max(0, round((float) $geo['accuracy']))) : null,
+            ];
+        }
+
+        return ['geo_status' => ($geo['status'] ?? null) === Consent::GEO_DENIED ? Consent::GEO_DENIED : Consent::GEO_UNAVAILABLE] + $none;
+    }
+
+    /**
+     * PDF do orçamento respondido, com o aceite, a assinatura e a página de trilha. Gerado uma vez e guardado
+     * na OS com o SHA-256; depois sai sempre o mesmo arquivo.
+     */
+    public function signedPdf(Budget $budget): ?string
+    {
+        if ($budget->isPending() || $budget->status === Budget::STATUS_CANCELLED || ! $budget->consent_id) {
+            return null;
+        }
+
+        $disk = Storage::disk(Media::DISK);
+
+        if ($budget->signed_pdf_path && $disk->exists($budget->signed_pdf_path)) {
+            return (string) $disk->get($budget->signed_pdf_path);
+        }
+
+        $binary = app(BudgetPdf::class)->render($budget);
+        $path = $budget->serviceOrder->storageDir().'/orcamento-'.$budget->number.'-assinado-'.now()->format('Ymd-His').'.pdf';
+        $disk->put($path, $binary);
+        $budget->update(['signed_pdf_path' => $path, 'signed_pdf_sha256' => hash('sha256', $binary)]);
+        AuditLog::record($budget->serviceOrder, 'budget.signed_pdf', null, ['orcamento' => $budget->title(), 'sha256' => $budget->signed_pdf_sha256]);
+
+        return $binary;
     }
 
     /** O gestor voltou a OS para antes do orçamento: o que estava com o cliente é cancelado e os itens voltam a mudar. */
@@ -621,7 +671,7 @@ final class Budgets
         OrderItem::query()->where('service_order_id', $order->id)->where('budget_id', '!=', $main->id)->whereNotNull('budget_id')->update(['budget_id' => null, 'approval' => null]);
         OrderItem::query()->where('budget_id', $main->id)->update(['approval' => null]);
         OrderItem::query()->where('service_order_id', $order->id)->where('within_supplies_limit', true)->update(['approval' => null, 'within_supplies_limit' => false]);
-        $main->update(['status' => Budget::STATUS_SENT, 'decided_at' => null, 'decided_by' => null, 'decision_method' => null, 'consent_id' => null, 'approved_total_cents' => null, 'refusal_reason' => null]);
+        $main->update(['status' => Budget::STATUS_SENT, 'decided_at' => null, 'decided_by' => null, 'decision_method' => null, 'consent_id' => null, 'approved_total_cents' => null, 'refusal_reason' => null, 'replaced_parts_wanted' => null, 'signed_pdf_path' => null, 'signed_pdf_sha256' => null]);
     }
 
     /** Pede aprovação do gestor: carro da Izi acima da alçada. */
@@ -704,8 +754,15 @@ final class Budgets
             throw new DomainException('Cole a mensagem do cliente.');
         }
 
-        if ($method === 'assinatura') {
+        // Assinatura desenhada: na tela da oficina e no aceite pelo link (a recusa pelo link não pede).
+        if ($method === 'assinatura' || ($method === 'link' && $approve)) {
             $png = SignatureImage::decode((string) ($data['signature'] ?? ''));
+        }
+
+        $geo = $method === 'link' ? self::geo($data['geo'] ?? null) : null;
+
+        if ($method === 'link' && $approve && Settings::get('link_geo_required') && $geo['geo_status'] !== Consent::GEO_OBTAINED) {
+            throw new DomainException('Para aprovar por aqui é preciso permitir a localização do aparelho. Se preferir, fale com a oficina.');
         }
 
         // Print da mensagem do cliente (opcional): foto já guardada na OS, com o hash conferido.
@@ -713,7 +770,7 @@ final class Budgets
             ? Media::query()->where('service_order_id', $order->id)->find((int) $data['evidence_media_id'])
             : null;
 
-        return DB::transaction(function () use ($budget, $order, $approve, $method, $approvedIds, $approvedTotal, $needsAuthorization, $reason, $signerName, $digits, $message, $png, $evidence, $data, $by, $ip, $userAgent) {
+        return DB::transaction(function () use ($budget, $order, $approve, $method, $approvedIds, $approvedTotal, $needsAuthorization, $reason, $signerName, $digits, $message, $png, $geo, $evidence, $data, $by, $ip, $userAgent) {
             $decision = [
                 'aprovado' => $approve,
                 'itens_aprovados' => $approvedIds,
@@ -742,6 +799,7 @@ final class Budgets
                 },
                 'signer_name' => $method === 'alcada' ? ($by?->name ?? 'Alçada') : mb_substr($signerName, 0, 120),
                 'signer_document' => $digits ?: null,
+                'signer_phone' => filled($data['sent_to_phone'] ?? null) ? mb_substr((string) $data['sent_to_phone'], 0, 20) : null,
                 'signer_relation' => $method === 'alcada' ? 'alçada Izi Car' : ($order->approver_kind === 'outro' ? 'autorizado pelo cliente' : null),
                 'message_text' => $message !== '' ? mb_substr($message, 0, 2000) : null,
                 'message_at' => filled($data['message_at'] ?? null) ? CarbonImmutable::parse($data['message_at']) : null,
@@ -755,7 +813,7 @@ final class Budgets
                 'legal_text' => $legal,
                 'legal_text_sha256' => hash('sha256', $legal),
                 'recorded_by' => $by?->id,
-            ]);
+            ] + ($geo ?? []));
 
             // O documento de quem aprovou fica no cadastro, se for o próprio cliente e ainda não houver.
             if ($approve && $digits !== '' && blank($order->customer->document) && ! $order->customer->is_izi_fleet && $order->approver_kind !== 'outro') {

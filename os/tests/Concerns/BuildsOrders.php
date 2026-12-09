@@ -25,6 +25,19 @@ trait BuildsOrders
         return Unit::query()->where('code', 'LIB')->firstOrFail();
     }
 
+    /** Assinatura desenhada (PNG do quadro, com traço), como o celular manda. */
+    protected function inkSignature(): string
+    {
+        $ink = imagecreatetruecolor(400, 150);
+        imagefill($ink, 0, 0, imagecolorallocate($ink, 255, 255, 255));
+        imagesetthickness($ink, 4);
+        imageline($ink, 20, 100, 380, 40, imagecolorallocate($ink, 3, 22, 36));
+        ob_start();
+        imagepng($ink);
+
+        return 'data:image/png;base64,'.base64_encode((string) ob_get_clean());
+    }
+
     protected function customer(array $attributes = []): Customer
     {
         return Customer::create($attributes + ['name' => 'Cliente de Teste', 'whatsapp' => '55991974167']);

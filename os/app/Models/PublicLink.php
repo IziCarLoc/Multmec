@@ -76,6 +76,15 @@ class PublicLink extends Model
         return route('budget.public', $this->token);
     }
 
+    /**
+     * Ainda mostra fotos e PDF ao cliente: o link que respondeu continua valendo para isso; o cancelado pela
+     * oficina (ou trocado por outro) não mostra mais nada.
+     */
+    public function servesCustomer(): bool
+    {
+        return $this->used_at !== null || $this->revoked_at === null;
+    }
+
     public function isUsable(): bool
     {
         return $this->used_at === null && $this->revoked_at === null && $this->expires_at->isFuture();

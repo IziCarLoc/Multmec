@@ -20,6 +20,8 @@ final class BudgetPdf
     {
         $budget->loadMissing(['consent', 'decider']);
         $consent = $budget->consent;
+        // Trilha do link que foi respondido (ou do último enviado): envio, aberturas e resposta.
+        $link = $budget->links()->orderByRaw('used_at is null')->latest('id')->first();
 
         return $this->output($budget->snapshot, [
             'budget' => $budget,
@@ -29,6 +31,8 @@ final class BudgetPdf
                 ? 'data:image/png;base64,'.base64_encode((string) Storage::disk(Media::DISK)->get($consent->signature_path))
                 : null,
             'preview' => false,
+            'link' => $consent ? $link : null,
+            'visits' => $consent && $link ? $link->visits()->limit(40)->get()->reverse()->values() : collect(),
         ]);
     }
 
@@ -38,7 +42,7 @@ final class BudgetPdf
         $kind = Budgets::isAddendumStage($order->stage) ? Budget::KIND_ADDENDUM : Budget::KIND_BUDGET;
         $snapshot = $this->budgets->snapshot($order, $this->budgets->draftItems($order), $kind, (int) $order->budgets()->max('number') + 1);
 
-        return $this->output($snapshot, ['budget' => null, 'hash' => Budgets::hash($snapshot), 'consent' => null, 'signatureImage' => null, 'preview' => true]);
+        return $this->output($snapshot, ['budget' => null, 'hash' => Budgets::hash($snapshot), 'consent' => null, 'signatureImage' => null, 'preview' => true, 'link' => null, 'visits' => collect()]);
     }
 
     private function output(array $snapshot, array $data): string

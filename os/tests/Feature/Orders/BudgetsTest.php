@@ -230,7 +230,7 @@ class BudgetsTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['action' => 'budget.link_revoked']);
 
         try {
-            $this->budgets()->answerByLink($link, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false], '200.1.2.3', 'Android');
+            $this->budgets()->answerByLink($link, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false, 'signature' => $this->inkSignature()], '200.1.2.3', 'Android');
             $this->fail('Link cancelado não pode aprovar.');
         } catch (DomainException) {
             $this->assertSame(Budget::STATUS_SENT, $budget->fresh()->status);
@@ -249,11 +249,11 @@ class BudgetsTest extends TestCase
 
         $this->assertFalse($old->fresh()->isUsable());
 
-        $this->budgets()->answerByLink($new, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false], '200.1.2.3', 'Android');
+        $this->budgets()->answerByLink($new, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false, 'signature' => $this->inkSignature()], '200.1.2.3', 'Android');
         $this->assertSame('aprovado', $new->fresh()->status()['key']);
 
         $this->expectException(DomainException::class);
-        $this->budgets()->answerByLink($new->fresh(), true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false], '200.1.2.3', 'Android');
+        $this->budgets()->answerByLink($new->fresh(), true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false, 'signature' => $this->inkSignature()], '200.1.2.3', 'Android');
     }
 
     public function test_link_do_cliente_vale_uma_vez_dentro_da_validade(): void
@@ -273,7 +273,7 @@ class BudgetsTest extends TestCase
         $this->budgets()->viewed($link);
         $this->assertSame([1, Budget::STATUS_SENT], [$link->fresh()->views, $budget->fresh()->status]);
 
-        $this->budgets()->answerByLink($link, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false], '200.1.2.3', 'Android');
+        $this->budgets()->answerByLink($link, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF, 'replaced_parts' => false, 'signature' => $this->inkSignature()], '200.1.2.3', 'Android');
 
         $this->assertSame(Stage::Aprovada, $order->fresh()->stage);
         $this->assertNotNull($link->fresh()->used_at);

@@ -637,6 +637,12 @@ new class extends Component
                     @if ($budget->refusal_reason) <p>Motivo: {{ $budget->refusal_reason }}</p> @endif
                     @if ($budget->diagnosis_fee_cents) <p>Diagnóstico a cobrar: {{ $money($budget->diagnosis_fee_cents) }}</p> @endif
                     @if ($budget->non_original_authorized) <p>Cliente autorizou peça não original.</p> @endif
+                    @if ($budget->consent?->geoLabel())
+                        <p data-test="localizacao-aceite"><i class="fas fa-location-dot text-gray-400"></i> Localização no aceite: {{ $budget->consent->geoLabel() }}</p>
+                    @endif
+                    @if ($budget->consent && $budget->status !== Budget::STATUS_CANCELLED)
+                        <a href="{{ route('orders.budget.pdf', [$order, $budget]) }}?assinado=1" target="_blank" rel="noopener" class="{{ $btnSecondary }} mt-2" data-test="pdf-assinado"><i class="fas fa-file-signature"></i> PDF assinado (com a trilha)</a>
+                    @endif
                 </div>
             @endif
         </section>

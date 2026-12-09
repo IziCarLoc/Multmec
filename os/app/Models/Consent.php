@@ -35,6 +35,13 @@ class Consent extends Model
     /** Confirmação de quem está logado (liberação da conferência). */
     public const METHOD_CONFIRMATION = 'confirmacao';
 
+    /** Localização do aparelho no aceite pelo link: só entra com a permissão do cliente. */
+    public const GEO_OBTAINED = 'obtida';
+
+    public const GEO_DENIED = 'nao_autorizada';
+
+    public const GEO_UNAVAILABLE = 'indisponivel';
+
     protected $fillable = [
         'service_order_id',
         'purpose',
@@ -57,6 +64,10 @@ class Consent extends Model
         'pdf_path',
         'pdf_sha256',
         'recorded_by',
+        'geo_status',
+        'geo_lat',
+        'geo_lng',
+        'geo_accuracy_m',
     ];
 
     protected function casts(): array
@@ -65,6 +76,9 @@ class Consent extends Model
             'snapshot' => 'array',
             'signed_at' => 'datetime',
             'message_at' => 'datetime',
+            'geo_lat' => 'float',
+            'geo_lng' => 'float',
+            'geo_accuracy_m' => 'integer',
         ];
     }
 
@@ -76,6 +90,18 @@ class Consent extends Model
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    /** Localização em texto para a tela e o PDF ("-29,68420, -53,80690 (±25 m)", "não autorizada pelo cliente"...). */
+    public function geoLabel(): ?string
+    {
+        return match ($this->geo_status) {
+            self::GEO_OBTAINED => number_format((float) $this->geo_lat, 5, ',', '').', '.number_format((float) $this->geo_lng, 5, ',', '')
+                .($this->geo_accuracy_m !== null ? ' (±'.$this->geo_accuracy_m.' m)' : ''),
+            self::GEO_DENIED => 'não autorizada pelo cliente',
+            self::GEO_UNAVAILABLE => 'o aparelho não informou',
+            default => null,
+        };
     }
 
     /** CPF com o meio escondido nas telas e nos PDFs (***.456.789-**). */

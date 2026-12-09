@@ -16,6 +16,10 @@ return [
     // Em branco = usa o telefone da unidade.
     'workshop_whatsapp' => null,
 
+    // Aceite pelo link: exigir a localização do aparelho. Desligado = o cliente assina mesmo sem permitir
+    // (fica gravado "não autorizada").
+    'link_geo_required' => false,
+
     // Validade do orçamento em dias, contada do recebimento pelo cliente (CDC art. 40, §1º).
     'budget_validity_days' => 10,
 
@@ -98,6 +102,7 @@ return [
         'approval' => "[REVISAR COM ADVOGADO]\nAutorizo a execução dos serviços e a aplicação das peças descritas neste orçamento, nas condições informadas. Serviços ou peças não previstos só serão executados após nova autorização.",
         'supplies_limit' => "[REVISAR]\nMateriais e miúdos (parafusos, abraçadeiras, conectores e similares): até {valor} já ficam aprovados com este orçamento e só são cobrados se forem usados.",
         'supplies_notice' => "[REVISAR]\nPoderá haver custo adicional entre {de} e {ate} referente a parafusos, abraçadeiras e outros materiais miúdos, sempre com a sua aprovação antes.",
+        'link_geo' => "[REVISAR COM ADVOGADO]\nAo aprovar, o seu aparelho pode pedir para informar a localização. Ela fica registrada junto com a assinatura, só como comprovação de que foi você quem aprovou.",
         'privacy' => "[REVISAR COM ADVOGADO]\nAviso de privacidade: [quem trata os dados, para quê, com quem compartilha, por quanto tempo e como falar com a oficina].",
     ],
 ];

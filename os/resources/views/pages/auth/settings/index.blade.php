@@ -34,6 +34,8 @@ new #[Title('Ajustes')] class extends Component
 
     public string $workshopWhatsapp = '';
 
+    public bool $linkGeoRequired = false;
+
     /** Textos dos termos (modelos para o advogado revisar). */
     public array $texts = [];
 
@@ -48,6 +50,7 @@ new #[Title('Ajustes')] class extends Component
         $this->torqueColor = (string) Settings::get('torque_mark_color');
         $this->independentCheck = (bool) Settings::get('final_check_independent');
         $this->workshopWhatsapp = \App\Support\Phone::format((string) Settings::get('workshop_whatsapp'));
+        $this->linkGeoRequired = (bool) Settings::get('link_geo_required');
         $this->texts = collect(array_keys(config('oficina.texts')))->mapWithKeys(fn ($key) => [$key => Settings::text($key)])->all();
     }
 
@@ -123,6 +126,7 @@ new #[Title('Ajustes')] class extends Component
         Settings::set('torque_mark_color', trim($this->torqueColor) ?: null);
         Settings::set('final_check_independent', $this->independentCheck);
         Settings::set('workshop_whatsapp', \App\Support\Phone::digits($this->workshopWhatsapp) ?: null);
+        Settings::set('link_geo_required', $this->linkGeoRequired);
 
         $this->dispatch('toast', message: 'Regras salvas.', type: 'success');
     }
@@ -147,6 +151,7 @@ new #[Title('Ajustes')] class extends Component
             'approval' => 'Aceite do orçamento',
             'privacy' => 'Aviso de privacidade',
             'supplies_limit' => 'Orçamento: miúdos pré-aprovados ({valor})',
+            'link_geo' => 'Link do orçamento: explicação do pedido de localização',
             'supplies_notice' => 'Orçamento: aviso de custo adicional de miúdos ({de} e {ate})',
             default => $key,
         };
@@ -307,6 +312,10 @@ new #[Title('Ajustes')] class extends Component
         <label class="flex items-start gap-3 min-h-11">
             <input type="checkbox" wire:model="independentCheck" class="mt-1 size-5 rounded border-gray-300 text-brand-600" data-test="conferencia-independente">
             <span>Conferência final por outra pessoa<span class="block text-xs text-gray-500">Ligado: quem apontou tempo na OS não confere o serviço dela. Desligado: o próprio mecânico pode conferir, e fica registrado que foi ele.</span></span>
+        </label>
+        <label class="flex items-start gap-3 min-h-11">
+            <input type="checkbox" wire:model="linkGeoRequired" class="mt-1 size-5 rounded border-gray-300 text-brand-600" data-test="localizacao-obrigatoria">
+            <span>Exigir a localização do cliente para aprovar pelo link<span class="block text-xs text-gray-500">Desligado: o cliente assina mesmo sem permitir, e fica registrado que não autorizou. Ligado: sem a localização ele não aprova pelo link (só com a oficina).</span></span>
         </label>
         <div class="flex justify-end"><button type="submit" class="{{ $btnPrimary }}">Salvar regras</button></div>
     </form>

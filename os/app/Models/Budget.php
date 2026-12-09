@@ -63,6 +63,8 @@ class Budget extends Model
         'refusal_reason',
         'diagnosis_fee_cents',
         'replaced_parts_wanted',
+        'signed_pdf_path',
+        'signed_pdf_sha256',
     ];
 
     protected function casts(): array

@@ -198,6 +198,20 @@
                 this.dirty = false
             },
             dataUrl() { return this.dirty ? this.$refs.canvas.toDataURL('image/png') : null },
+            warn: '',
+            // Localização do aparelho para o aceite pelo link: pede uma vez; negada ou sem resposta em 10 s,
+            // segue sem ela (o servidor grava o motivo). Nunca trava a assinatura.
+            locate() {
+                return new Promise((resolve) => {
+                    if (! ('geolocation' in navigator)) return resolve({ status: 'indisponivel' })
+                    const giveUp = setTimeout(() => resolve({ status: 'indisponivel' }), 12000)
+                    navigator.geolocation.getCurrentPosition(
+                        (p) => { clearTimeout(giveUp); resolve({ status: 'obtida', lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }) },
+                        (e) => { clearTimeout(giveUp); resolve({ status: e.code === 1 ? 'nao_autorizada' : 'indisponivel' }) },
+                        { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+                    )
+                })
+            },
         }))
 
         // Marcas de avaria: toque na foto põe uma bolinha numerada; tipo e descrição de cada uma; "Salvar"

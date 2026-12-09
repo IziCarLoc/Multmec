@@ -28,6 +28,9 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
 
     public bool $nonOriginal = false;
 
+    /** "Li e aprovo": sem marcar, não assina. */
+    public bool $agreed = false;
+
     public string $signerName = '';
 
     public string $signerDocument = '';
@@ -64,20 +67,33 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
         RateLimiter::hit($key, 60);
     }
 
-    public function approve(Budgets $budgets): void
+    /**
+     * @param  ?string  $signature  assinatura desenhada (PNG do quadro)
+     * @param  ?array{status?: string, lat?: float, lng?: float, accuracy?: float}  $geo  localização, se o cliente permitiu
+     */
+    public function approve(Budgets $budgets, ?string $signature = null, ?array $geo = null): void
     {
         $link = $this->link();
         abort_unless($link, 404);
 
-        $done = $this->attempt(fn () => $this->throttle() ?? $budgets->answerByLink($link, true, [
+        $done = $this->attempt(fn () => $this->throttle() ?? $this->mustAgree() ?? $budgets->answerByLink($link, true, [
             'non_original' => $this->nonOriginal,
             'replaced_parts' => $this->replacedParts === '' ? null : $this->replacedParts === 'sim',
             'signer_name' => $this->signerName,
             'signer_document' => $this->signerDocument,
+            'signature' => $signature,
+            'geo' => $geo,
         ], request()->ip(), request()->userAgent()), 'signerName');
 
         if ($done) {
             $this->answered = 'aprovado';
+        }
+    }
+
+    private function mustAgree(): void
+    {
+        if (! $this->agreed) {
+            throw new \DomainException('Marque "Li e aprovo este orçamento" para assinar.');
         }
     }
 
@@ -109,6 +125,8 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
     $hasParts = $items->contains('tipo', 'peca');
     $media = collect($s['midias'] ?? []);
     $mediaUrl = fn (array $m, string $variant = 'foto') => route('budget.public.media', ['token' => $token, 'media' => $m['id'], 'variant' => $variant]);
+    $geoText = trim((string) \App\Support\Settings::text('link_geo'));
+    $geoRequired = (bool) \App\Support\Settings::get('link_geo_required');
     $talk = app(Budgets::class)->workshopWhatsapp($budget->serviceOrder, 'Olá! Tenho uma dúvida sobre o '.mb_strtolower($budget->title()).' da '.$s['os'].'.');
 @endphp
 
@@ -134,6 +152,9 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
             <div class="rounded-xl border border-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 p-4 text-emerald-900 dark:text-emerald-100" data-test="respondido">
                 <p class="font-semibold"><i class="fas fa-circle-check"></i> Orçamento aprovado{{ $budget->decided_at ? ' em '.$budget->decided_at->format('d/m/Y H:i') : '' }}. Obrigado!</p>
                 <p class="text-sm">A oficina já foi avisada e segue com o serviço aprovado.</p>
+                @if ($link->used_at)
+                    <a href="{{ route('budget.public.signed', $token) }}" target="_blank" rel="noopener" class="{{ $btnSecondary }} mt-3" data-test="baixar-assinado"><i class="fas fa-file-pdf"></i> Baixar o orçamento assinado (PDF)</a>
+                @endif
             </div>
         @elseif ($answered === 'recusado' || $budget->status === Budget::STATUS_REFUSED)
             <div class="rounded-xl border border-gray-300 bg-white dark:bg-gray-800 p-4" data-test="respondido">
@@ -245,10 +266,40 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
                             <label class="flex items-center gap-3 min-h-11"><input type="radio" wire:model="replacedParts" value="nao" class="size-5 border-gray-300 text-brand-600" data-test="pecas-nao"> Não, a oficina pode descartar</label>
                         </fieldset>
                     @endif
-                    <p class="text-xs text-gray-500">Ao aprovar, você autoriza todos os itens acima, nas condições informadas. Ficam registrados o seu nome, o documento, a hora e o aparelho. Para fazer só uma parte, fale com a oficina.</p>
-                    <div class="flex flex-wrap justify-end gap-2">
-                        <button type="button" wire:click="$set('refusing', true)" class="{{ $btnSecondary }}" data-test="recusar">Não vou fazer</button>
-                        <button type="button" wire:click="approve" class="{{ $btnPrimary }}" data-test="aprovar"><i class="fas fa-check"></i> Aprovar {{ Money::brl((int) $s['total']) }}</button>
+                    <label class="flex items-start gap-3 min-h-11 text-sm font-semibold">
+                        <input type="checkbox" wire:model="agreed" class="mt-0.5 size-5 rounded border-gray-300 text-brand-600" data-test="li-e-aprovo">
+                        Li e aprovo este orçamento, com todos os itens acima e nas condições informadas.
+                    </label>
+                    <div x-data="signaturePad" class="space-y-3" wire:ignore.self
+                        x-on:resize.window.debounce.300ms="if (! dirty) init()">
+                        <div>
+                            <p class="{{ $labelClass }}">Sua assinatura</p>
+                            <div class="relative rounded-lg bg-white border-2 border-dashed border-gray-300 overflow-hidden" wire:ignore>
+                                <canvas x-ref="canvas" class="w-full block" style="height: 180px; touch-action: none;" data-test="assinatura"
+                                    x-on:pointerdown.prevent="start($event)" x-on:pointermove.prevent="move($event)"
+                                    x-on:pointerup.prevent="end()" x-on:pointerleave="end()" x-on:pointercancel="end()"></canvas>
+                                <span x-show="! dirty" class="absolute inset-x-0 bottom-3 text-center text-xs text-gray-400 pointer-events-none">Assine aqui com o dedo</span>
+                            </div>
+                            <button type="button" x-on:click="clear()" class="mt-1 min-h-11 text-sm text-brand-600"><i class="fas fa-eraser"></i> Limpar e assinar de novo</button>
+                        </div>
+                        @if ($geoText !== '')
+                            <p class="text-xs text-gray-500 whitespace-pre-line" data-test="aviso-localizacao">{{ $geoText }}{{ $geoRequired ? '' : "\nSe você não permitir, a aprovação vale do mesmo jeito." }}</p>
+                        @endif
+                        <p class="text-xs text-gray-500">Ficam registrados o seu nome, o documento, a assinatura, a hora e o aparelho. Para fazer só uma parte, fale com a oficina.</p>
+                        <p x-show="warn" x-cloak x-text="warn" class="text-sm text-red-600"></p>
+                        @error('signerName') <p class="text-sm text-red-600" x-show="! warn">{{ $message }}</p> @enderror
+                        <div class="flex flex-wrap justify-end gap-2" x-data="{ sending: false }">
+                            <button type="button" wire:click="$set('refusing', true)" class="{{ $btnSecondary }}" data-test="recusar">Não vou fazer</button>
+                            <button type="button" class="{{ $btnPrimary }}" data-test="aprovar" :disabled="sending"
+                                x-on:click="
+                                    warn = '';
+                                    if (! dirty) { warn = 'Assine no quadro antes de aprovar.'; return }
+                                    sending = true;
+                                    locate().then((geo) => $wire.approve(dataUrl(), geo)).finally(() => sending = false)
+                                ">
+                                <i class="fas fa-signature"></i> <span x-text="sending ? 'Enviando…' : 'Aprovar e assinar {{ Money::brl((int) $s['total']) }}'">Aprovar e assinar {{ Money::brl((int) $s['total']) }}</span>
+                            </button>
+                        </div>
                     </div>
                 @endif
             </div>
