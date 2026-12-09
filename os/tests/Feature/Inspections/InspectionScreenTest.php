@@ -96,13 +96,28 @@ class InspectionScreenTest extends TestCase
         $order = $this->order(Stage::EmVistoria);
         $this->actingAs(User::factory()->mecanico()->create());
         $page = Livewire::test('pages::auth.orders.inspection', ['order' => $order]);
-        $battery = $order->checklistItems()->where('label', 'Bateria')->sole();
+        $battery = $order->checklistItems()->where('label', 'Bateria (teste de carga)')->sole();
 
         $page->call('answer', $battery->id, 'troca')->call('markRemainingOk');
         $this->assertSame('troca', $battery->fresh()->state);
 
         $page->call('setFuel', '1/2')->assertDispatched('toast', type: 'error');
         $this->assertNull($order->fresh()->fuel_in);
+
+        $page->set('extraLabel', 'Escapamento furado')->call('addExtra')->assertSee('Outros pontos observados')->assertSee('Escapamento furado');
+    }
+
+    public function test_atendimento_encaminha_a_os_para_o_mecanico_na_vistoria(): void
+    {
+        $order = $this->order(Stage::EmVistoria);
+        $robson = User::factory()->mecanico()->create();
+        $this->actingAs(User::factory()->atendimento()->create());
+
+        Livewire::test('pages::auth.orders.inspection', ['order' => $order])
+            ->assertSee('Mecânico que vai fazer o serviço')
+            ->call('setResponsible', (string) $robson->id);
+
+        $this->assertSame($robson->id, $order->fresh()->responsible_id);
     }
 
     public function test_foto_recusada_do_item_nao_tira_a_anterior_e_pdf_preparado_fica_travado(): void
@@ -110,7 +125,7 @@ class InspectionScreenTest extends TestCase
         $order = $this->order(Stage::EmVistoria);
         $this->actingAs(User::factory()->mecanico()->create());
         $page = Livewire::test('pages::auth.orders.inspection', ['order' => $order]);
-        $battery = $order->checklistItems()->where('label', 'Bateria')->sole();
+        $battery = $order->checklistItems()->where('label', 'Bateria (teste de carga)')->sole();
         $page->call('answer', $battery->id, 'troca');
         $file = UploadedFile::fake()->image('bateria.jpg', 800, 600);
         $page->set('upload', $file)->call('savePhoto', 'item:'.$battery->id, hash_file('sha256', $file->getRealPath()), null);

@@ -41,7 +41,7 @@ new class extends Component
 
     public string $budgetNotes = '';
 
-    /** Limite pré-aprovado de miúdos desta OS, em reais (vazio = o padrão de Ajustes; 0 = desligado). */
+    /** Limite pré-aprovado de insumos desta OS, em reais (vazio = o padrão de Ajustes; 0 = desligado). */
     public string $suppliesLimit = '';
 
     // Envio pelo WhatsApp (PDF) e link
@@ -485,11 +485,11 @@ new class extends Component
                         <textarea id="budgetNotes" wire:model="budgetNotes" rows="2" maxlength="2000" class="{{ $inputClass }}"></textarea>
                     </div>
                     <div class="sm:col-span-2">
-                        <label class="{{ $labelClass }}" for="suppliesLimit">Miúdos pré-aprovados nesta OS (R$)</label>
-                        <input id="suppliesLimit" type="text" inputmode="decimal" wire:model="suppliesLimit" placeholder="{{ Settings::int('supplies.limit_cents') ? 'padrão: '.$money(Settings::int('supplies.limit_cents')) : 'desligado (definir em Ajustes > Miúdos)' }}" class="{{ $inputClass }}" data-test="limite-miudos">
+                        <label class="{{ $labelClass }}" for="suppliesLimit">Insumos pré-aprovados nesta OS (R$)</label>
+                        <input id="suppliesLimit" type="text" inputmode="decimal" wire:model="suppliesLimit" placeholder="{{ Settings::int('supplies.limit_cents') ? 'padrão: '.$money(Settings::int('supplies.limit_cents')) : 'desligado (definir em Ajustes > Insumos)' }}" class="{{ $inputClass }}" data-test="limite-miudos">
                         <p class="mt-1 text-xs text-gray-500" data-test="texto-miudos">
-                            Em branco usa o padrão; 0 desliga nesta OS. Dentro do limite, o miúdo lançado na execução não pede novo aceite.
-                            @if (Budgets::suppliesTerms($order)) Vai no orçamento: "{{ Budgets::suppliesText(Budgets::suppliesTerms($order)) }}" @else Nada sobre miúdos vai neste orçamento. @endif
+                            Em branco usa o padrão; 0 desliga nesta OS. Dentro do limite, o insumo lançado na execução não pede novo aceite.
+                            @if (Budgets::suppliesTerms($order)) Vai no orçamento: "{{ Budgets::suppliesText(Budgets::suppliesTerms($order)) }}" @else Nada sobre insumos vai neste orçamento. @endif
                         </p>
                     </div>
                     <p class="text-xs text-gray-500 sm:col-span-2">Validade: {{ Settings::int('budget_validity_days') ?? 10 }} dias a partir do envio. Garantia de {{ Settings::int('warranty_days') ?? 90 }} dias (texto em Ajustes).</p>

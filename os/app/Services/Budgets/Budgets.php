@@ -191,7 +191,7 @@ final class Budgets
     }
 
     /**
-     * Miúdos no orçamento: o limite pré-aprovado desta OS (ou o padrão de Ajustes) ou, sem limite, o aviso de
+     * Insumos no orçamento: o limite pré-aprovado desta OS (ou o padrão de Ajustes) ou, sem limite, o aviso de
      * custo adicional "entre X e Y". Nada definido = nada escrito.
      *
      * @return array{limite: ?int, aviso_de: ?int, aviso_ate: ?int}|null
@@ -210,7 +210,7 @@ final class Budgets
         return $from !== null && $to !== null && $to > 0 && $to >= $from ? ['limite' => null, 'aviso_de' => $from, 'aviso_ate' => $to] : null;
     }
 
-    /** A frase dos miúdos que vai no PDF, no resumo e no link (modelo em Ajustes > Textos). */
+    /** A frase dos insumos que vai no PDF, no resumo e no link (modelo em Ajustes > Textos). */
     public static function suppliesText(?array $terms): ?string
     {
         return match (true) {

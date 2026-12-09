@@ -10,7 +10,7 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 
 /*
- * "Usei mais alguma coisa": lançamento rápido de miúdos (execução e conferência). O mecânico escolhe da lista,
+ * "Usei mais alguma coisa": lançamento rápido de insumos (execução e conferência). O mecânico escolhe da lista,
  * informa a quantidade e pronto. Nenhum preço aparece aqui: o valor vem do catálogo, no servidor.
  */
 new class extends Component
@@ -48,7 +48,7 @@ new class extends Component
         $this->dispatch('order-updated');
     }
 
-    /** Lista de miúdos para escolher: sem preço (o mecânico não vê valor nenhum). */
+    /** Lista de insumos para escolher: sem preço (o mecânico não vê valor nenhum). */
     #[Computed]
     public function supplyOptions()
     {
@@ -104,7 +104,7 @@ new class extends Component
         }
     }
 
-    /** Foto do miúdo lançado: "miudo:12". */
+    /** Foto do insumo lançado: "miudo:12". */
     public function savePhoto(string $slot, ?string $hash, ?int $takenAt, Supplies $supplies): void
     {
         if (! $this->upload) {

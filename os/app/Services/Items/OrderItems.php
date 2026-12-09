@@ -69,7 +69,7 @@ final class OrderItems
 
         $item->fill($this->clean($item, $data, $by));
 
-        // Miúdo fora da lista: sai do "a precificar" quando o atendimento põe o preço.
+        // Insumo fora da lista: sai do "a precificar" quando o atendimento põe o preço.
         if ($item->needs_pricing && $item->price_cents !== null) {
             $item->needs_pricing = false;
         }

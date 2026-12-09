@@ -4,8 +4,10 @@ namespace Tests\Feature\Inspections;
 
 use App\Enums\MediaKind;
 use App\Enums\Stage;
+use App\Models\ChecklistItem;
 use App\Models\Consent;
 use App\Models\Media;
+use App\Models\OrderChecklistItem;
 use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Services\Inspections\EntryInspection;
@@ -205,23 +207,92 @@ class EntryInspectionTest extends TestCase
         $checklist = app(TechnicalChecklist::class);
         $items = $checklist->itemsFor($order);
 
-        $this->assertCount(14, $items);
-        $this->assertSame(['Elétrica', 'Motor', 'Suspensão'], $items->pluck('section')->unique()->values()->all());
+        $this->assertCount(21, $items);
+        $this->assertSame(['Elétrica', 'Motor', 'Freios e pneus', 'Suspensão'], $items->pluck('section')->unique()->values()->all());
 
-        $this->assertSame(9, $checklist->markRemainingOk($order, $robson), 'os 5 fluidos ficam para o mecânico ver o nível');
-        $lamp = $items->firstWhere('label', 'Lâmpadas');
-        $oil = $items->firstWhere('label', 'Óleo do motor');
-        $checklist->answer($lamp->fresh(), 'troca', null, $robson);
+        $this->assertSame(15, $checklist->markRemainingOk($order, $robson), 'os 5 níveis e a umidade ficam para o mecânico medir');
+        $lamp = $items->first(fn ($i) => str_starts_with($i->label, 'Lâmpadas'));
+        $oil = $items->firstWhere('label', 'Óleo do motor (nível)');
+        $checklist->answer($lamp->fresh(), 'defeito', null, $robson);
         $checklist->answer($oil, 'baixo', null, $robson);
 
         $labels = array_column($checklist->missing($order), 'label');
-        $this->assertContains('Foto do item "Lâmpadas" (necessário troca)', $labels);
-        $this->assertContains('Dizer qual lâmpada precisa de troca', $labels);
-        $this->assertContains('Foto do item "Óleo do motor" (baixo)', $labels);
-        $this->assertContains('Checklist técnico: 4 itens sem resposta', $labels);
+        $this->assertContains('Foto do item "'.$lamp->label.'" (com defeito)', $labels);
+        $this->assertContains('Dizer qual: "'.$lamp->label.'" (com defeito)', $labels);
+        $this->assertContains('Foto do item "Óleo do motor (nível)" (abaixo do mínimo)', $labels);
+        $this->assertContains('Checklist técnico: 5 itens sem resposta', $labels);
 
         $this->expectExceptionMessage('Resposta inválida');
         $checklist->answer($oil->fresh(), 'troca', null, $robson);
+    }
+
+    public function test_cada_item_tem_as_respostas_do_seu_tipo_e_a_umidade_do_fluido_de_freio_e_medida(): void
+    {
+        $order = $this->order(Stage::EmVistoria);
+        $robson = User::factory()->mecanico()->create();
+        $checklist = app(TechnicalChecklist::class);
+        $items = $checklist->itemsFor($order);
+
+        $suspension = $items->firstWhere('label', 'Dianteira direita');
+        $this->assertSame(['ok' => 'Em ordem', 'atencao' => 'Atenção', 'defeito' => 'Com problema', 'na' => 'Não se aplica'], $suspension->options());
+        $this->assertNotContains('Em funcionamento', $items->flatMap(fn ($i) => array_values($i->options()))->all());
+
+        $moisture = $items->first(fn ($i) => str_contains($i->label, 'umidade'));
+        $this->assertSame('umidade', $moisture->answer_type);
+        $this->assertTrue($moisture->needsMeasuring());
+
+        // "Atenção" guarda o que o mecânico escreveu e não pede foto; "trocar" pede.
+        $checklist->answer($moisture, 'atencao', 'medidor no amarelo', $robson);
+        $this->assertSame('medidor no amarelo', $moisture->fresh()->detail);
+        $this->assertFalse($moisture->fresh()->isNonConformity());
+        $checklist->answer($moisture->fresh(), 'troca', null, $robson);
+        $this->assertContains('Foto do item "'.$moisture->label.'" (3% ou mais (trocar))', array_column($checklist->missing($order), 'label'));
+    }
+
+    public function test_mecanico_acrescenta_um_ponto_observado_fora_da_lista(): void
+    {
+        $order = $this->order(Stage::EmVistoria);
+        $robson = User::factory()->mecanico()->create();
+        $checklist = app(TechnicalChecklist::class);
+
+        $extra = $checklist->addExtra($order, '  Coxim do motor   rachado ', $robson);
+        $this->assertSame('Coxim do motor rachado', $extra->label);
+        $this->assertSame(OrderChecklistItem::EXTRA_SECTION, $extra->section);
+        $this->assertSame('atencao', $extra->state);
+        $this->assertCount(22, $checklist->itemsFor($order));
+        $this->assertSame(0, ChecklistItem::query()->where('label', 'Coxim do motor rachado')->count(), 'não entra na lista de Ajustes');
+
+        $listed = $checklist->itemsFor($order)->firstWhere('is_extra', false);
+        try {
+            $checklist->removeExtra($listed, $robson);
+            $this->fail('item da lista não sai');
+        } catch (DomainException $e) {
+            $this->assertStringContainsString('não sai da OS', $e->getMessage());
+        }
+
+        $checklist->removeExtra($extra, $robson);
+        $this->assertCount(21, $checklist->itemsFor($order));
+
+        $this->expectExceptionMessage('é do mecânico');
+        $checklist->addExtra($order, 'Escapamento furado', User::factory()->atendimento()->create());
+    }
+
+    public function test_lista_antiga_de_ajustes_ganha_o_tipo_de_resposta_sem_perder_nada(): void
+    {
+        foreach ([['Motor', 'Óleo do motor', true], ['Motor', 'Cabo da bateria', false], ['Freios', 'Item da oficina', false]] as $i => [$section, $label, $fluid]) {
+            ChecklistItem::create(['kind' => 'tecnico', 'section' => $section, 'label' => $label, 'is_fluid' => $fluid, 'position' => $i + 1]);
+        }
+
+        TechnicalChecklist::upgradeDefaults();
+        TechnicalChecklist::upgradeDefaults();
+
+        $all = ChecklistItem::query()->where('kind', 'tecnico')->orderBy('position')->get();
+        $this->assertCount(22, $all, 'os 21 do padrão mais o item que a oficina criou, sem duplicar');
+        $this->assertSame('nivel', $all->firstWhere('label', 'Óleo do motor (nível)')->answer_type);
+        $this->assertSame('condicao', $all->firstWhere('label', 'Terminais e cabos da bateria (aperto e oxidação)')->answer_type);
+        $this->assertSame('Item da oficina', $all->last()->label);
+        $this->assertSame('estado', $all->last()->answer_type);
+        $this->assertTrue($all->first(fn ($i) => str_contains($i->label, 'umidade'))->needs_review);
     }
 
     public function test_nao_vai_para_diagnostico_sem_vistoria_completa_e_entregue_ao_cliente(): void

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Gate;
  * "Comprado e não cobrado": o que a oficina comprou para esta OS, ou usou nela, e que não está na cobrança.
  *  - compra com destino nesta OS sem peça cobrada correspondente (sem peça ligada, ou ligada a item recusado
  *    ou marcado "não usado");
- *  - miúdo lançado pelo mecânico que ficou sem preço ou sem aceite.
+ *  - insumo lançado pelo mecânico que ficou sem preço ou sem aceite.
  * A OS não é entregue enquanto cada linha não tiver uma decisão: cobrar, cortesia, garantia ou estoque.
  * Cortesia e garantia pedem o motivo e ficam registradas com o autor (aparecem nos relatórios).
  */
@@ -75,7 +75,7 @@ final class Uncharged
             'description' => (string) $i->description,
             'quantity' => $i->quantityLabel(),
             'cost_cents' => $i->lineCostCents(),
-            'source' => 'Miúdo lançado na oficina'.($i->approval === OrderItem::REFUSED ? ' · o cliente não aprovou no adendo' : ($i->price_cents === null ? ' · sem preço' : '')),
+            'source' => 'Insumo lançado na oficina'.($i->approval === OrderItem::REFUSED ? ' · o cliente não aprovou no adendo' : ($i->price_cents === null ? ' · sem preço' : '')),
             'decision' => $i->charge_decision,
             'reason' => $i->charge_reason,
             'pending' => $i->charge_decision === null,

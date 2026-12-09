@@ -312,9 +312,6 @@ new class extends Component
                 <input type="checkbox" wire:model.live="requiresTestDrive" class="size-5 rounded border-gray-300 text-brand-600" data-test="exige-test-drive">
                 Este serviço exige test drive (freio, suspensão, direção, rodas)
             </label>
-            @if ($requiresTestDrive && ! $order->test_drive_authorized)
-                <p class="text-sm font-semibold text-amber-700 dark:text-amber-300"><i class="fas fa-triangle-exclamation"></i> O cliente não autorizou test drive na entrada: o atendimento precisa pedir a autorização.</p>
-            @endif
         </fieldset>
     </section>
 

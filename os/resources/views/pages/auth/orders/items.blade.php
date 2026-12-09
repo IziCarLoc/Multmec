@@ -190,7 +190,7 @@ new class extends Component
                             @endif
                             @if ($item->mechanic) <p class="text-[11px] text-gray-400">Lançado por {{ $item->mechanic->short_name }}</p> @endif
                             @if ($item->is_supply)
-                                <p class="text-[11px] font-semibold text-brand-600" data-test="selo-miudo-{{ $item->id }}">Miúdo lançado na execução{{ $item->needs_pricing ? ' · a precificar' : '' }}</p>
+                                <p class="text-[11px] font-semibold text-brand-600" data-test="selo-miudo-{{ $item->id }}">Insumo lançado na execução{{ $item->needs_pricing ? ' · a precificar' : '' }}</p>
                             @endif
                             @if ($item->approvalLabel())
                                 <span @class([

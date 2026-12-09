@@ -21,6 +21,7 @@ class ChecklistItem extends Model
         'section',
         'label',
         'is_fluid',
+        'answer_type',
         'requires_detail',
         'position',
         'active',

@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Item do catálogo de miúdos (Ajustes > Miúdos). Só muda por App\Services\Items\Supplies.
+ * Item do catálogo de insumos (Ajustes > Insumos). Só muda por App\Services\Items\Supplies.
  * Preço e custo nunca aparecem para o mecânico.
  */
 class SupplyItem extends Model

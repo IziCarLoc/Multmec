@@ -26,7 +26,8 @@ class ChecklistSettingsTest extends TestCase
         $old = $this->order(Stage::EmVistoria);
         app(TechnicalChecklist::class)->itemsFor($old);
 
-        $added = $checklists->add('tecnico', ['section' => 'Freios', 'label' => 'Pastilhas dianteiras', 'is_fluid' => false], $gestor);
+        $added = $checklists->add('tecnico', ['section' => 'Freios', 'label' => 'Pastilhas dianteiras', 'answer_type' => 'estado'], $gestor);
+        $this->assertSame('estado', $added->answer_type);
         $first = $checklists->items('tecnico')->first();
         $checklists->toggle($first, $gestor);
         $checklists->move($added, -1, $gestor);

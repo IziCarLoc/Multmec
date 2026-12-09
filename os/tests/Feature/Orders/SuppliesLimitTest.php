@@ -24,7 +24,7 @@ use Livewire\Livewire;
 use Tests\Concerns\BuildsOrders;
 use Tests\TestCase;
 
-/** Limite pré-aprovado de miúdos (A3) e a pergunta obrigatória da conferência (A4). */
+/** Limite pré-aprovado de insumos (A3) e a pergunta obrigatória da conferência (A4). */
 class SuppliesLimitTest extends TestCase
 {
     use BuildsOrders;
@@ -65,7 +65,7 @@ class SuppliesLimitTest extends TestCase
         return SupplyItem::query()->firstOrCreate(['description' => 'Óleo de teste 5W30'], ['unit' => 'L', 'price_cents' => 4500, 'cost_cents' => 3000]);
     }
 
-    /** OS em execução, aprovada pelo fluxo de verdade, com o limite de miúdos dado (nulo = padrão de Ajustes). */
+    /** OS em execução, aprovada pelo fluxo de verdade, com o limite de insumos dado (nulo = padrão de Ajustes). */
     private function inExecution(?int $limitCents): ServiceOrder
     {
         $order = $this->order(Stage::AguardandoCotacao, ['diagnosis' => 'Pastilhas no fim', 'expected_date' => now()->addDay()->toDateString(), 'payment_terms' => 'Pix', 'supplies_limit_cents' => $limitCents]);

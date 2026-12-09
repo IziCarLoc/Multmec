@@ -11,6 +11,7 @@ use App\Models\Media;
 use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Support\Phone;
+use App\Support\Settings;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Gate;
 /**
  * Vistoria de entrada, parte A (atendimento, com ou sem o cliente): fotos dos 4 cantos com a placa e do
  * painel, km, combustível, luzes, objetos e acessórios, estepe/macaco/triângulo/chave, avarias marcadas ou
- * "sem avarias aparentes", autorização de test drive, diagnóstico cobrado e quem aprova. Depois a vistoria
+ * "sem avarias aparentes", ciência do test drive (texto fixo, o cliente não escolhe), diagnóstico cobrado e quem aprova. Depois a vistoria
  * vai para o cliente pelo WhatsApp ou é assinada na tela.
  */
 final class EntryInspection
@@ -200,7 +201,6 @@ final class EntryInspection
         $need(filled($order->belongings), 'Objetos e acessórios no carro (ou "nenhum")', 'objetos');
         $need(collect(array_keys(self::ACCESSORIES))->every(fn ($f) => $order->{$f} !== null), 'Estepe, macaco, triângulo e chave de roda', 'acessorios');
         $need($order->no_visible_damage === true || $order->damages()->exists(), 'Avarias marcadas na foto ou "sem avarias aparentes"', 'avarias');
-        $need($order->test_drive_authorized !== null, 'Autorização de test drive (sim ou não)', 'test-drive');
         $need($order->diagnosis_charged !== null && (! $order->diagnosis_charged || (int) $order->diagnosis_fee_cents > 0), 'Diagnóstico cobrado (sim ou não, e o valor)', 'diagnostico-cobrado');
         $need($this->approverOk($order), 'Quem aprova o orçamento (nome e WhatsApp)', 'aprovador');
 
@@ -249,7 +249,7 @@ final class EntryInspection
             'acessorios' => collect(self::ACCESSORIES)->map(fn ($label, $field) => $order->{$field})->all(),
             'sem_avarias' => $order->no_visible_damage,
             'avarias' => $order->damages()->get()->map(fn (Damage $d) => ['local' => $d->location, 'foto' => $d->media_id, 'marcas' => $d->markList()])->all(),
-            'test_drive' => $order->test_drive_authorized,
+            'test_drive' => Settings::text('test_drive'),
             'diagnostico_cobrado' => $order->diagnosis_charged,
             'valor_diagnostico' => $order->diagnosis_fee_cents,
             'aprovador' => [$order->approver_kind, $order->approver_name, $order->approver_whatsapp],

@@ -68,8 +68,8 @@ return [
     // Conferência de compras (Financeiro > Compras). Padrões do sistema anterior (Node); o gestor muda em
     // Ajustes > Conferência de compras. O CNPJ da oficina é o das unidades (Ajustes > Oficina e numeração).
     'supplies' => [
-        // Limite pré-aprovado de miúdos por OS (centavos): vai no orçamento como "Materiais e miúdos até R$ X".
-        // Em branco ou zero = desligado (todo miúdo lançado na execução vira adendo). Muda em Ajustes > Miúdos.
+        // Limite pré-aprovado de insumos por OS (centavos): vai no orçamento como "Insumos até R$ X".
+        // Em branco ou zero = desligado (todo insumo lançado na execução vira adendo). Muda em Ajustes > Insumos.
         // R$ 100,00: valor dado pelo Gabriel (dez/2026).
         'limit_cents' => 10000,
         // Aviso no orçamento quando não há limite: "poderá haver custo adicional entre X e Y". Em branco = sem aviso.
@@ -101,8 +101,9 @@ return [
         'pickup' => 'Declaro que recebi o veículo descrito nesta OS, conferi o checklist de saída e as fotos de entrada e saída, e recebi as orientações de garantia.',
         'entry' => 'Declaro que o veículo foi recebido no estado registrado nesta vistoria (fotos, avarias, combustível, quilometragem, objetos e acessórios).',
         'approval' => 'Autorizo a execução dos serviços e a aplicação das peças descritas neste orçamento, nas condições informadas. Serviços ou peças não previstos só serão executados após nova autorização.',
-        'supplies_limit' => 'Materiais e miúdos (parafusos, abraçadeiras, conectores e similares): até {valor} já ficam aprovados com este orçamento e só são cobrados se forem usados.',
-        'supplies_notice' => 'Poderá haver custo adicional entre {de} e {ate} referente a parafusos, abraçadeiras e outros materiais miúdos, sempre com a sua aprovação antes.',
+        'supplies_limit' => 'Insumos (parafusos, abraçadeiras, conectores e similares): até {valor} já ficam aprovados com este orçamento e só são cobrados se forem usados.',
+        'supplies_notice' => 'Poderá haver custo adicional entre {de} e {ate} referente a parafusos, abraçadeiras e outros materiais de consumo, sempre com a sua aprovação antes.',
+        'test_drive' => 'O cliente está ciente de que o veículo irá rodar estritamente para os testes necessários ao serviço.',
         'link_geo' => 'Ao aprovar, o seu aparelho pode pedir para informar a localização. Ela fica registrada junto com a assinatura, só como comprovação de que foi você quem aprovou.',
         'privacy' => 'Aviso de privacidade: [quem trata os dados, para quê, com quem compartilha, por quanto tempo e como falar com a oficina].',
     ],

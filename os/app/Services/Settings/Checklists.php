@@ -4,6 +4,7 @@ namespace App\Services\Settings;
 
 use App\Models\AuditLog;
 use App\Models\ChecklistItem;
+use App\Models\OrderChecklistItem;
 use App\Models\User;
 use App\Services\Execution\FinalCheck;
 use App\Services\Inspections\TechnicalChecklist;
@@ -35,7 +36,7 @@ final class Checklists
         return ChecklistItem::query()->where('kind', $kind)->where('template', $template)->orderBy('position')->orderBy('id')->get();
     }
 
-    /** @param array{section?: ?string, label?: ?string, is_fluid?: bool, requires_detail?: bool} $data */
+    /** @param array{section?: ?string, label?: ?string, answer_type?: ?string, requires_detail?: bool} $data */
     public function add(string $list, array $data, User $by): ChecklistItem
     {
         $this->assertGestor($by);
@@ -47,7 +48,7 @@ final class Checklists
             'template' => $template,
             'section' => $section,
             'label' => $label,
-            'is_fluid' => $kind === ChecklistItem::KIND_TECHNICAL && ! empty($data['is_fluid']),
+            'answer_type' => $kind === ChecklistItem::KIND_TECHNICAL ? $this->answerType($data) : null,
             'requires_detail' => $kind === ChecklistItem::KIND_TECHNICAL && ! empty($data['requires_detail']),
             'position' => (int) ChecklistItem::query()->where('kind', $kind)->where('template', $template)->max('position') + 1,
         ]);
@@ -61,7 +62,9 @@ final class Checklists
     {
         $this->assertGestor($by);
         [$section, $label] = $this->texts($data + ['section' => $item->section, 'label' => $item->label]);
-        $item->update(['section' => $section, 'label' => $label, 'needs_review' => false]);
+        $item->update(['section' => $section, 'label' => $label, 'needs_review' => false] + ($item->kind === ChecklistItem::KIND_TECHNICAL && isset($data['answer_type'])
+            ? ['answer_type' => $this->answerType($data), 'is_fluid' => false]
+            : []));
         AuditLog::record($item, 'checklist.updated', null, ['item' => $label]);
 
         return $item;
@@ -104,6 +107,18 @@ final class Checklists
                 $row->update(['position' => $position + 1]);
             }
         }
+    }
+
+    /** Tipo de resposta do item técnico (padrão: desgaste). O campo antigo `is_fluid` vira "nível". */
+    private function answerType(array $data): string
+    {
+        $type = $data['answer_type'] ?? (! empty($data['is_fluid']) ? 'nivel' : 'estado');
+
+        if (! isset(OrderChecklistItem::TYPES[$type])) {
+            throw new DomainException('Escolha o tipo de resposta do item.');
+        }
+
+        return $type;
     }
 
     /** @return array{0: string, 1: ?string} */

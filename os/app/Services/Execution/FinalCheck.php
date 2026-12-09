@@ -193,10 +193,6 @@ final class FinalCheck
     {
         $this->assertChecker($order, $by);
 
-        if (! $order->test_drive_authorized) {
-            throw new DomainException('O cliente não autorizou test drive na entrada (parte A da vistoria).');
-        }
-
         $before = (int) preg_replace('/\D/', '', (string) $data['km_before']);
         $after = (int) preg_replace('/\D/', '', (string) $data['km_after']);
 
@@ -277,7 +273,7 @@ final class FinalCheck
         }
 
         if ($order->requires_test_drive && $order->test_drive_ended_at === null) {
-            $missing[] = ['label' => $order->test_drive_authorized ? 'Test drive (km, hora, quem dirigiu e trajeto)' : 'Test drive exigido, mas sem autorização do cliente: fale com ele', 'tab' => 'conferencia', 'field' => 'test-drive'];
+            $missing[] = ['label' => 'Test drive (km, hora, quem dirigiu e trajeto)', 'tab' => 'conferencia', 'field' => 'test-drive'];
         }
 
         return $missing;
@@ -285,7 +281,7 @@ final class FinalCheck
 
     /**
      * "Usou algo além do que está na OS?": resposta obrigatória de quem confere, perguntando ao mecânico.
-     * "Sim" abre a lista de miúdos na tela; "Não" fica gravado com o nome e a hora.
+     * "Sim" abre a lista de insumos na tela; "Não" fica gravado com o nome e a hora.
      */
     public function answerSupplies(ServiceOrder $order, bool $used, User $by): ServiceOrder
     {

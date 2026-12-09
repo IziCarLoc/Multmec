@@ -76,7 +76,8 @@
             @endforeach
         </td>
     </tr>
-    <tr><td class="k">Test drive</td><td>{{ $yesNo($order->test_drive_authorized) }}{{ $order->test_drive_authorized ? ' (autorizado)' : '' }}</td><td class="k">Diagnóstico cobrado</td><td>{{ $yesNo($order->diagnosis_charged) }}{{ $order->diagnosis_charged && $order->diagnosis_fee_cents ? ' · '.\App\Support\Money::brl($order->diagnosis_fee_cents) : '' }}</td></tr>
+    <tr><td class="k">Test drive</td><td colspan="3">{{ \App\Support\Settings::text('test_drive') }}</td></tr>
+    <tr><td class="k">Diagnóstico cobrado</td><td colspan="3">{{ $yesNo($order->diagnosis_charged) }}{{ $order->diagnosis_charged && $order->diagnosis_fee_cents ? ' · '.\App\Support\Money::brl($order->diagnosis_fee_cents) : '' }}</td></tr>
     <tr><td class="k">Quem aprova</td><td colspan="3">{{ \App\Services\Inspections\EntryInspection::APPROVERS[$order->approver_kind] ?? 'não informado' }}{{ $order->approver_name ? ' · '.$order->approver_name : '' }}</td></tr>
 </table>
 
@@ -129,7 +130,7 @@
                         @if ($item->state === null)
                             <span class="muted">não conferido</span>
                         @else
-                            <span @class(['bad' => $item->isNonConformity(), 'warn' => $item->state === 'media', 'ok' => in_array($item->state, ['ok', 'ideal'], true)])>{{ $item->stateLabel() }}</span>{{ $item->detail ? ' · '.$item->detail : '' }}
+                            <span class="{{ \App\Models\OrderChecklistItem::tone($item->state) }}">{{ $item->stateLabel() }}</span>{{ $item->detail ? ' · '.$item->detail : '' }}
                         @endif
                     </td>
                 </tr>

@@ -25,7 +25,7 @@ new #[Title('Checklists')] class extends Component
 
     public string $label = '';
 
-    public bool $isFluid = false;
+    public string $answerType = 'estado';
 
     public bool $requiresDetail = false;
 
@@ -47,17 +47,18 @@ new #[Title('Checklists')] class extends Component
         $this->editingId = $item->id;
         $this->section = $item->section;
         $this->label = $item->label;
+        $this->answerType = $item->answer_type ?? ($item->is_fluid ? 'nivel' : 'estado');
     }
 
     public function cancel(): void
     {
-        $this->reset('editingId', 'section', 'label', 'isFluid', 'requiresDetail');
+        $this->reset('editingId', 'section', 'label', 'answerType', 'requiresDetail');
         $this->resetValidation();
     }
 
     public function save(Checklists $checklists): void
     {
-        $data = ['section' => $this->section, 'label' => $this->label, 'is_fluid' => $this->isFluid, 'requires_detail' => $this->requiresDetail];
+        $data = ['section' => $this->section, 'label' => $this->label, 'requires_detail' => $this->requiresDetail] + ($this->list === 'tecnico' ? ['answer_type' => $this->answerType] : []);
         $done = $this->editingId
             ? $this->attempt(fn () => $checklists->update(ChecklistItem::query()->findOrFail($this->editingId), $data, auth()->user()), 'label')
             : $this->attempt(fn () => $checklists->add($this->list, $data, auth()->user()), 'label');
@@ -111,7 +112,7 @@ new #[Title('Checklists')] class extends Component
                     <div class="flex flex-wrap items-center gap-2 py-1" wire:key="ci-{{ $item->id }}">
                         <span @class(['flex-1 min-w-[10rem] text-sm', 'line-through text-gray-400' => ! $item->active])>
                             {{ $item->label }}
-                            @if ($item->is_fluid) <span class="text-xs text-gray-500">· fluido</span> @endif
+                            @if ($item->kind === 'tecnico') <span class="text-xs text-gray-500">· {{ implode(' / ', array_slice(\App\Models\OrderChecklistItem::make($item->only('answer_type', 'is_fluid'))->options(), 0, -1)) }}</span> @endif
                             @if ($item->requires_detail) <span class="text-xs text-gray-500">· pede detalhe na troca</span> @endif
                             @if ($item->needs_review) <button type="button" wire:click="reviewed({{ $item->id }})" class="ml-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200 px-1.5 text-[11px] font-semibold" title="Marcar como revisado" data-test="revisar-{{ $item->id }}">revisar</button> @endif
                         </span>
@@ -143,10 +144,19 @@ new #[Title('Checklists')] class extends Component
                 @error('label') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
         </div>
-        @if ($list === 'tecnico' && ! $editingId)
-            <div class="flex flex-wrap gap-4">
-                <label class="flex items-center gap-2 min-h-11"><input type="checkbox" wire:model="isFluid" class="size-5 rounded border-gray-300 text-brand-600"> É fluido (Baixo / Na média / Ideal)</label>
-                <label class="flex items-center gap-2 min-h-11"><input type="checkbox" wire:model="requiresDetail" class="size-5 rounded border-gray-300 text-brand-600"> Na troca, pedir qual (ex.: lâmpada)</label>
+        @if ($list === 'tecnico')
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div>
+                    <label class="{{ $labelClass }}" for="answerType">Respostas do mecânico</label>
+                    <select id="answerType" wire:model="answerType" class="{{ $inputClass }}" data-test="tipo-resposta">
+                        @foreach (\App\Models\OrderChecklistItem::TYPES as $type => [$name, $options])
+                            <option value="{{ $type }}">{{ $name }}: {{ implode(' / ', array_slice($options, 0, -1)) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                @if (! $editingId)
+                    <label class="flex items-center gap-2 min-h-11 sm:self-end"><input type="checkbox" wire:model="requiresDetail" class="size-5 rounded border-gray-300 text-brand-600"> Com defeito, pedir qual (ex.: lâmpada)</label>
+                @endif
             </div>
         @endif
         <div class="flex justify-end gap-2">

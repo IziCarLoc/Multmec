@@ -8,7 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        // Catálogo de miúdos (óleo por litro, lâmpada, abraçadeira...): o mecânico escolhe daqui na execução.
+        // Catálogo de insumos (óleo por litro, lâmpada, abraçadeira...): o mecânico escolhe daqui na execução.
         // Preço e custo em branco = "revisar": nunca nasce valor inventado.
         if (! Schema::hasTable('supply_items')) {
             Schema::create('supply_items', function (Blueprint $table) {
@@ -25,7 +25,7 @@ return new class extends Migration
             });
         }
 
-        // Item da OS lançado como miúdo: de qual item do catálogo veio, a unidade e se espera preço do atendimento.
+        // Item da OS lançado como insumo: de qual item do catálogo veio, a unidade e se espera preço do atendimento.
         Schema::table('os_items', function (Blueprint $table) {
             if (! Schema::hasColumn('os_items', 'supply_item_id')) {
                 $table->foreignId('supply_item_id')->nullable()->after('supplier_id')->constrained('supply_items', 'id', 'os_items_supply_item_fk')->nullOnDelete();

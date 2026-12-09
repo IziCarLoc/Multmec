@@ -24,7 +24,7 @@ use Tests\Concerns\BuildsOrders;
 use Tests\Concerns\BuildsPurchases;
 use Tests\TestCase;
 
-/** "Comprado e não cobrado": a OS não é entregue com compra ou miúdo fora da cobrança sem uma decisão. */
+/** "Comprado e não cobrado": a OS não é entregue com compra ou insumo fora da cobrança sem uma decisão. */
 class UnchargedTest extends TestCase
 {
     use BuildsOrders;
@@ -167,7 +167,7 @@ class UnchargedTest extends TestCase
         $this->assertSame(45000, app(Delivery::class)->amounts($order)['total']);
         $this->assertSame([], app(Delivery::class)->missing($order));
 
-        // Outra OS: o mesmo miúdo cobrado entra na conta.
+        // Outra OS: o mesmo insumo cobrado entra na conta.
         $other = $this->readyOrder();
         $second = $this->item($other, OrderItem::KIND_PART, ['description' => 'Abraçadeira', 'is_supply' => true, 'needs_pricing' => true, 'price_cents' => null]);
         $this->uncharged()->resolve($other, 'item-'.$second->id, Uncharged::CHARGE, ['price_cents' => 800], $this->giovana);

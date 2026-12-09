@@ -35,6 +35,9 @@ new class extends Component
     /** Arquivo que acabou de subir pela câmera ($wire.upload). */
     public $upload;
 
+    /** Parte B: ponto que o mecânico observou fora da lista. */
+    public string $extraLabel = '';
+
     // Parte A
     public string $km = '';
 
@@ -313,9 +316,41 @@ new class extends Component
         $count = $this->attempt(fn () => app(TechnicalChecklist::class)->markRemainingOk($this->order, auth()->user()));
 
         if ($count !== null) {
-            $this->dispatch('toast', message: $count.' item(ns) marcados como em funcionamento. Os fluidos ficam para você ver o nível.', type: 'success');
+            $this->dispatch('toast', message: $count.' item(ns) marcados como em ordem. Nível e umidade ficam para você medir.', type: 'success');
             $this->changed();
         }
+    }
+
+    public function addExtra(): void
+    {
+        if ($this->attempt(fn () => app(TechnicalChecklist::class)->addExtra($this->order, $this->extraLabel, auth()->user()), 'extraLabel')) {
+            $this->extraLabel = '';
+            $this->changed();
+        }
+    }
+
+    public function removeExtra(int $itemId): void
+    {
+        $item = OrderChecklistItem::query()->where('service_order_id', $this->order->id)->findOrFail($itemId);
+
+        if ($this->attempt(fn () => app(TechnicalChecklist::class)->removeExtra($item, auth()->user()))) {
+            $this->changed();
+        }
+    }
+
+    /** O atendimento já encaminha a OS para o mecânico que vai fazer o serviço. */
+    public function setResponsible($userId): void
+    {
+        if ($this->attempt(fn () => app(\App\Services\Orders\OrderEditor::class)->responsible($this->order, $userId ? (int) $userId : null, auth()->user()))) {
+            $this->order->refresh();
+            $this->changed();
+        }
+    }
+
+    #[Computed]
+    public function mechanics()
+    {
+        return \App\Models\User::query()->forPicker(\App\Enums\Role::Mecanico)->get();
     }
 
     /** Primeiro toque do envio: gera e guarda o PDF e devolve o arquivo para o compartilhar do celular. */
@@ -527,12 +562,10 @@ new class extends Component
 
             {{-- Autorizações e quem aprova --}}
             <div class="grid gap-4 sm:grid-cols-2">
-                <div id="test-drive">
-                    <p class="{{ $labelClass }}">Autoriza test drive?</p>
-                    <div class="flex gap-2">
-                        <button type="button" wire:click="setFlag('test_drive_authorized', true)" @disabled(! $this->editableA) class="{{ $yesNoButton($testDrive === true) }}">Sim</button>
-                        <button type="button" wire:click="setFlag('test_drive_authorized', false)" @disabled(! $this->editableA) class="{{ $yesNoButton($testDrive === false) }}">Não</button>
-                    </div>
+                <div id="test-drive" data-test="ciencia-test-drive">
+                    <p class="{{ $labelClass }}">Test drive</p>
+                    <p class="text-sm text-gray-700 dark:text-gray-200">{{ Settings::text('test_drive') }}</p>
+                    <p class="text-xs text-gray-500">Vai no PDF da vistoria que o cliente recebe e assina.</p>
                 </div>
                 <div id="diagnostico-cobrado">
                     <p class="{{ $labelClass }}">Diagnóstico cobrado?</p>
@@ -546,6 +579,20 @@ new class extends Component
                             </div>
                         @endif
                     </div>
+                </div>
+                <div id="mecanico" class="sm:col-span-2">
+                    <label class="{{ $labelClass }}" for="responsavel-vistoria">Mecânico que vai fazer o serviço</label>
+                    @if ($this->editableA)
+                        <select id="responsavel-vistoria" wire:change="setResponsible($event.target.value)" class="{{ $inputClass }} sm:w-72" data-test="responsavel-vistoria">
+                            <option value="">Escolher mecânico…</option>
+                            @foreach ($this->mechanics as $mechanic)
+                                <option value="{{ $mechanic->id }}" @selected($order->responsible_id === $mechanic->id)>{{ $mechanic->short_name }}</option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-gray-500">A OS já aparece para ele fazer a parte B e o diagnóstico.</p>
+                    @else
+                        <p class="text-sm font-semibold">{{ $order->responsible?->short_name ?? 'Ninguém ainda' }}</p>
+                    @endif
                 </div>
                 <div id="aprovador" class="sm:col-span-2">
                     <p class="{{ $labelClass }}">Quem aprova o orçamento</p>
@@ -623,8 +670,8 @@ new class extends Component
         <section id="parte-b" class="{{ $cardClass }} p-4 space-y-4" data-test="parte-b">
             <div class="flex flex-wrap items-center gap-2">
                 <h2 class="font-display font-bold text-xl uppercase tracking-wide mr-auto">Parte B · Mecânico</h2>
-                @if ($this->editableB && $this->items->contains(fn ($i) => $i->state === null && ! $i->is_fluid))
-                    <button type="button" wire:click="markRemainingOk" class="{{ $btnSecondary }} text-sm" data-test="restantes-ok"><i class="fas fa-check-double"></i> O resto está em funcionamento</button>
+                @if ($this->editableB && $this->items->contains(fn ($i) => $i->state === null && ! $i->needsMeasuring()))
+                    <button type="button" wire:click="markRemainingOk" class="{{ $btnSecondary }} text-sm" data-test="restantes-ok"><i class="fas fa-check-double"></i> O resto está em ordem</button>
                 @endif
             </div>
             @foreach ($this->items->groupBy('section') as $section => $items)
@@ -633,27 +680,29 @@ new class extends Component
                     @foreach ($items as $item)
                         <div id="item-{{ $item->id }}" @class(['rounded-lg border p-3 space-y-2', 'border-red-300 dark:border-red-800' => $item->isNonConformity(), 'border-gray-200 dark:border-gray-700' => ! $item->isNonConformity()]) wire:key="item-{{ $item->id }}">
                             <div class="flex flex-wrap items-center gap-2">
-                                <span class="flex-1 min-w-[10rem] font-semibold text-sm">{{ $item->label }}</span>
+                                <span class="flex-1 min-w-[10rem] font-semibold text-sm">{{ $item->label }}
+                                    @if ($item->is_extra && $this->editableB) <button type="button" wire:click="removeExtra({{ $item->id }})" wire:confirm="Tirar este ponto da vistoria?" class="ml-1 text-gray-400" title="Tirar" data-test="tirar-{{ $item->id }}"><i class="fas fa-xmark"></i></button> @endif
+                                </span>
                                 <div class="flex flex-wrap gap-1.5">
                                     @foreach ($item->options() as $state => $label)
                                         <button type="button" wire:click="answer({{ $item->id }}, '{{ $state }}')" @disabled(! $this->editableB)
                                             @class([
                                                 'min-h-11 px-3 rounded-lg border text-sm font-semibold',
-                                                'bg-emerald-600 border-emerald-600 text-white' => $item->state === $state && in_array($state, ['ok', 'ideal'], true),
-                                                'bg-amber-500 border-amber-500 text-white' => $item->state === $state && $state === 'media',
-                                                'bg-red-600 border-red-600 text-white' => $item->state === $state && in_array($state, ['troca', 'baixo'], true),
+                                                'bg-emerald-600 border-emerald-600 text-white' => $item->state === $state && OrderChecklistItem::tone($state) === 'ok',
+                                                'bg-amber-500 border-amber-500 text-white' => $item->state === $state && OrderChecklistItem::tone($state) === 'warn',
+                                                'bg-red-600 border-red-600 text-white' => $item->state === $state && OrderChecklistItem::tone($state) === 'bad',
                                                 'bg-gray-600 border-gray-600 text-white' => $item->state === $state && $state === 'na',
                                                 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800' => $item->state !== $state,
                                             ]) data-test="item-{{ $item->id }}-{{ $state }}">{{ $label }}</button>
                                     @endforeach
                                 </div>
                             </div>
-                            @if ($item->isNonConformity())
+                            @if ($item->takesNote())
                                 <div class="flex flex-wrap items-center gap-2">
                                     @if ($item->media)
                                         <a href="{{ $item->media->url() }}" target="_blank"><img src="{{ $item->media->url('mini') }}" alt="" class="size-16 object-cover rounded"></a>
                                     @endif
-                                    @if ($this->editableB)
+                                    @if ($this->editableB && $item->isNonConformity())
                                         <label class="{{ $item->media ? $btnSecondary : $btnPrimary }} cursor-pointer text-sm">
                                             <input type="file" accept="image/*" capture="environment" class="sr-only" x-on:change="take($event, 'item:{{ $item->id }}')">
                                             <span x-show="busy !== 'item:{{ $item->id }}'"><i class="fas fa-camera"></i> {{ $item->media ? 'Refazer foto' : 'Foto (obrigatória)' }}</span>
@@ -661,7 +710,7 @@ new class extends Component
                                         </label>
                                     @endif
                                     <input type="text" value="{{ $item->detail }}" wire:change="saveDetail({{ $item->id }}, $event.target.value)" @disabled(! $this->editableB) maxlength="255"
-                                        placeholder="{{ $item->requires_detail ? 'Qual? (obrigatório)' : 'Detalhe (opcional)' }}" class="{{ $inputClass }} sm:flex-1">
+                                        placeholder="{{ $item->requires_detail && $item->isNonConformity() ? 'Qual? (obrigatório)' : 'O que você viu (opcional)' }}" class="{{ $inputClass }} sm:flex-1">
                                 </div>
                             @endif
                             @if ($item->answered_by)
@@ -671,6 +720,16 @@ new class extends Component
                     @endforeach
                 </div>
             @endforeach
+            @if ($this->editableB)
+                <form wire:submit="addExtra" class="space-y-1" data-test="outro-ponto">
+                    <label class="{{ $labelClass }}" for="extraLabel">Viu mais alguma coisa? Escreva aqui</label>
+                    <div class="flex gap-2">
+                        <input id="extraLabel" type="text" wire:model="extraLabel" maxlength="160" placeholder="Ex.: coxim do motor rachado, escapamento furado" class="{{ $inputClass }}" data-test="outro-ponto-texto">
+                        <button type="submit" class="{{ $btnSecondary }} shrink-0" data-test="outro-ponto-incluir"><i class="fas fa-plus"></i> Incluir</button>
+                    </div>
+                    @error('extraLabel') <p class="text-sm text-red-600">{{ $message }}</p> @enderror
+                </form>
+            @endif
         </section>
     @endif
 

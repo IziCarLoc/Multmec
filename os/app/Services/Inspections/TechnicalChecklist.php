@@ -14,28 +14,51 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Vistoria de entrada, parte B (mecânico): os itens técnicos (Elétrica, Motor, Suspensão), um toque por item.
- * Troca ou nível baixo pedem foto; lâmpada com troca pede dizer qual. A lista é copiada de Ajustes para a OS
+ * Vistoria de entrada, parte B (mecânico): os itens técnicos, um toque por item, cada um com as respostas do
+ * seu tipo. Troca, defeito e abaixo do mínimo pedem foto; lâmpada com defeito pede dizer qual. O mecânico
+ * pode acrescentar um ponto que observou (`addExtra`). A lista é copiada de Ajustes para a OS
  * na primeira vez que alguém abre a parte B (mudar Ajustes depois não muda OS antigas).
  */
 final class TechnicalChecklist
 {
-    /** Lista padrão do v12 (21/10): seção, item, é fluido, pede detalhe na troca. */
+    /**
+     * Lista padrão: bloco, item, tipo de resposta (OrderChecklistItem::TYPES), pede dizer qual quando há defeito.
+     * Cada item é um toque; o que mede de verdade (nível e umidade) não entra no "o resto está em ordem".
+     */
     public const DEFAULTS = [
-        ['Elétrica', 'Lâmpadas', false, true],
-        ['Elétrica', 'Palhetas do limpador', false, false],
-        ['Motor', 'Água do radiador (arrefecimento)', true, false],
-        ['Motor', 'Óleo do motor', true, false],
-        ['Motor', 'Filtro de ar', false, false],
-        ['Motor', 'Fluido de freio', true, false],
-        ['Motor', 'Fluido da direção hidráulica', true, false],
-        ['Motor', 'Água do limpador', true, false],
-        ['Motor', 'Bateria', false, false],
-        ['Motor', 'Cabo da bateria', false, false],
-        ['Suspensão', 'Dianteira direita', false, false],
-        ['Suspensão', 'Dianteira esquerda', false, false],
-        ['Suspensão', 'Traseira direita', false, false],
-        ['Suspensão', 'Traseira esquerda', false, false],
+        ['Elétrica', 'Lâmpadas (faróis, lanternas, freio, setas, ré e placa)', 'funcao', true],
+        ['Elétrica', 'Buzina', 'funcao', false],
+        ['Elétrica', 'Palhetas do limpador', 'estado', false],
+        ['Elétrica', 'Bateria (teste de carga)', 'estado', false],
+        ['Elétrica', 'Terminais e cabos da bateria (aperto e oxidação)', 'condicao', false],
+        ['Motor', 'Óleo do motor (nível)', 'nivel', false],
+        ['Motor', 'Líquido de arrefecimento (nível)', 'nivel', false],
+        ['Motor', 'Fluido de freio (nível)', 'nivel', false],
+        ['Motor', 'Fluido de freio (umidade, com o medidor)', 'umidade', false],
+        ['Motor', 'Fluido da direção hidráulica (nível)', 'nivel', false],
+        ['Motor', 'Água do limpador (nível)', 'nivel', false],
+        ['Motor', 'Filtro de ar', 'estado', false],
+        ['Motor', 'Correias', 'estado', false],
+        ['Motor', 'Mangueiras do arrefecimento', 'estado', false],
+        ['Motor', 'Vazamentos (óleo, água ou fluido)', 'vazamento', false],
+        ['Freios e pneus', 'Pastilhas e discos (o que dá para ver pela roda)', 'estado', false],
+        ['Freios e pneus', 'Pneus (desgaste até o TWI, bolhas e cortes)', 'estado', false],
+        ['Suspensão', 'Dianteira direita', 'condicao', false],
+        ['Suspensão', 'Dianteira esquerda', 'condicao', false],
+        ['Suspensão', 'Traseira direita', 'condicao', false],
+        ['Suspensão', 'Traseira esquerda', 'condicao', false],
+    ];
+
+    /** Nome antigo (lista de out/2026) => nome novo, para a lista já gravada em Ajustes ganhar o tipo de resposta. */
+    private const RENAMED = [
+        'Lâmpadas' => 'Lâmpadas (faróis, lanternas, freio, setas, ré e placa)',
+        'Bateria' => 'Bateria (teste de carga)',
+        'Cabo da bateria' => 'Terminais e cabos da bateria (aperto e oxidação)',
+        'Óleo do motor' => 'Óleo do motor (nível)',
+        'Água do radiador (arrefecimento)' => 'Líquido de arrefecimento (nível)',
+        'Fluido de freio' => 'Fluido de freio (nível)',
+        'Fluido da direção hidráulica' => 'Fluido da direção hidráulica (nível)',
+        'Água do limpador' => 'Água do limpador (nível)',
     ];
 
     /** Cria a configuração padrão em Ajustes, se ainda não houver (seeder e primeira OS). */
@@ -45,15 +68,66 @@ final class TechnicalChecklist
             return;
         }
 
-        foreach (self::DEFAULTS as $i => [$section, $label, $fluid, $detail]) {
+        foreach (self::DEFAULTS as $i => [$section, $label, $type, $detail]) {
             ChecklistItem::create([
                 'kind' => ChecklistItem::KIND_TECHNICAL,
                 'section' => $section,
                 'label' => $label,
-                'is_fluid' => $fluid,
+                'answer_type' => $type,
                 'requires_detail' => $detail,
                 'position' => $i + 1,
+                'needs_review' => true,
             ]);
+        }
+    }
+
+    /**
+     * Leva a lista já gravada em Ajustes para o padrão novo sem apagar nada: o item antigo ganha o tipo de
+     * resposta (e o nome novo), o que falta entra marcado "revisar", e o item que a oficina criou continua no fim.
+     * Pode rodar de novo. As OS que já receberam a lista não mudam.
+     */
+    public static function upgradeDefaults(): void
+    {
+        $existing = ChecklistItem::query()->where('kind', ChecklistItem::KIND_TECHNICAL)->get();
+
+        if ($existing->isEmpty()) {
+            return;
+        }
+
+        $old = array_flip(self::RENAMED);
+        $position = 0;
+        $kept = [];
+
+        foreach (self::DEFAULTS as [$section, $label, $type, $detail]) {
+            $position++;
+            $item = $existing->first(fn (ChecklistItem $i) => $i->label === $label || (isset($old[$label]) && $i->label === $old[$label]));
+
+            if ($item) {
+                $kept[] = $item->id;
+                $item->update([
+                    'label' => $label,
+                    'answer_type' => $item->answer_type ?? $type,
+                    'is_fluid' => false,
+                    'needs_review' => $item->needs_review || $item->answer_type === null,
+                    'position' => $position,
+                ]);
+
+                continue;
+            }
+
+            ChecklistItem::create([
+                'kind' => ChecklistItem::KIND_TECHNICAL,
+                'section' => $section,
+                'label' => $label,
+                'answer_type' => $type,
+                'requires_detail' => $detail,
+                'position' => $position,
+                'needs_review' => true,
+            ]);
+        }
+
+        foreach ($existing->whereNotIn('id', $kept)->sortBy('position') as $custom) {
+            $custom->update(['position' => ++$position, 'answer_type' => $custom->answer_type ?? ($custom->is_fluid ? 'nivel' : 'estado'), 'is_fluid' => false]);
         }
     }
 
@@ -74,6 +148,7 @@ final class TechnicalChecklist
                             'section' => $item->section,
                             'label' => $item->label,
                             'is_fluid' => $item->is_fluid,
+                            'answer_type' => $item->answer_type,
                             'requires_detail' => $item->requires_detail,
                             'position' => $item->position,
                         ]);
@@ -95,7 +170,7 @@ final class TechnicalChecklist
 
         $item->fill([
             'state' => $state,
-            'detail' => in_array($state, ['troca', 'baixo'], true) ? (mb_substr(trim((string) $detail), 0, 255) ?: $item->detail) : null,
+            'detail' => in_array(OrderChecklistItem::tone($state), ['warn', 'bad'], true) ? (mb_substr(trim((string) $detail), 0, 255) ?: $item->detail) : null,
             'answered_by' => $by->id,
             'answered_at' => now(),
         ]);
@@ -132,20 +207,58 @@ final class TechnicalChecklist
         $this->assertCanEdit($item, $by);
 
         if (! $item->isNonConformity()) {
-            throw new DomainException('Foto só para item com troca ou nível baixo.');
+            throw new DomainException('Foto só para item com troca, defeito ou abaixo do mínimo.');
         }
     }
 
-    /** "Marcar o resto como em funcionamento": só os itens comuns (fluido precisa do nível de verdade). */
+    /** "O resto está em ordem": só o que se vê de relance. Nível e umidade o mecânico mede e marca um a um. */
     public function markRemainingOk(ServiceOrder $order, User $by): int
     {
-        $items = $this->itemsFor($order)->filter(fn (OrderChecklistItem $item) => $item->state === null && ! $item->is_fluid);
+        $items = $this->itemsFor($order)->filter(fn (OrderChecklistItem $item) => $item->state === null && ! $item->needsMeasuring() && ! $item->is_extra);
 
         foreach ($items as $item) {
             $this->answer($item, 'ok', null, $by);
         }
 
         return $items->count();
+    }
+
+    /** Ponto que o mecânico viu e não está na lista: entra só nesta OS, no bloco "Outros pontos observados". */
+    public function addExtra(ServiceOrder $order, ?string $label, User $by): OrderChecklistItem
+    {
+        $this->assertCanEditOrder($order, $by);
+        $label = mb_substr(trim(preg_replace('/\s+/', ' ', (string) $label) ?? ''), 0, 160);
+
+        if (mb_strlen($label) < 3) {
+            throw new DomainException('Escreva o que você observou.');
+        }
+
+        $this->itemsFor($order);
+
+        return OrderChecklistItem::create([
+            'service_order_id' => $order->id,
+            'kind' => ChecklistItem::KIND_TECHNICAL,
+            'section' => OrderChecklistItem::EXTRA_SECTION,
+            'label' => $label,
+            'answer_type' => 'condicao',
+            'is_extra' => true,
+            'position' => (int) $order->checklistItems()->where('kind', ChecklistItem::KIND_TECHNICAL)->max('position') + 1,
+            'state' => 'atencao',
+            'answered_by' => $by->id,
+            'answered_at' => now(),
+        ]);
+    }
+
+    /** Só o ponto acrescentado na OS pode sair; item da lista de Ajustes fica (responde "não se aplica"). */
+    public function removeExtra(OrderChecklistItem $item, User $by): void
+    {
+        $this->assertCanEdit($item, $by);
+
+        if (! $item->is_extra) {
+            throw new DomainException('Este item é da lista da oficina e não sai da OS.');
+        }
+
+        $item->delete();
     }
 
     /**
@@ -171,8 +284,8 @@ final class TechnicalChecklist
                 $missing[] = ['label' => 'Foto do item "'.$item->label.'" ('.mb_strtolower($item->stateLabel()).')', 'tab' => 'vistoria', 'field' => 'item-'.$item->id];
             }
 
-            if ($item->requires_detail && $item->state === 'troca' && blank($item->detail)) {
-                $missing[] = ['label' => 'Dizer qual '.mb_strtolower(rtrim($item->label, 's')).' precisa de troca', 'tab' => 'vistoria', 'field' => 'item-'.$item->id];
+            if ($item->requires_detail && $item->isNonConformity() && blank($item->detail)) {
+                $missing[] = ['label' => 'Dizer qual: "'.$item->label.'" ('.mb_strtolower($item->stateLabel()).')', 'tab' => 'vistoria', 'field' => 'item-'.$item->id];
             }
         }
 
@@ -181,13 +294,22 @@ final class TechnicalChecklist
 
     private function assertCanEdit(OrderChecklistItem $item, User $by): void
     {
+        $order = ServiceOrder::query()->findOrFail($item->service_order_id);
+
+        if ($item->kind === ChecklistItem::KIND_TECHNICAL) {
+            $this->assertCanEditOrder($order, $by);
+        } elseif (! Gate::forUser($by)->allows('oficina')) {
+            throw new DomainException('A parte B da vistoria é do mecânico.');
+        }
+    }
+
+    private function assertCanEditOrder(ServiceOrder $order, User $by): void
+    {
         if (! Gate::forUser($by)->allows('oficina')) {
             throw new DomainException('A parte B da vistoria é do mecânico.');
         }
 
-        $order = ServiceOrder::query()->findOrFail($item->service_order_id);
-
-        if ($item->kind === ChecklistItem::KIND_TECHNICAL && $order->stage !== Stage::EmVistoria) {
+        if ($order->stage !== Stage::EmVistoria) {
             throw new DomainException('O checklist técnico da entrada só muda na etapa "Em vistoria".');
         }
     }

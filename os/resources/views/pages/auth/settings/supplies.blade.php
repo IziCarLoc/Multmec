@@ -10,10 +10,10 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /*
- * Ajustes > Miúdos (gestor): catálogo do que o mecânico lança na execução em "Usei mais alguma coisa".
+ * Ajustes > Insumos (gestor): catálogo do que o mecânico lança na execução em "Usei mais alguma coisa".
  * Preço e custo em branco aparecem como "revisar": o sistema nunca supõe valor.
  */
-new #[Title('Miúdos')] class extends Component
+new #[Title('Insumos')] class extends Component
 {
     use RunsDomainActions;
 
@@ -56,7 +56,7 @@ new #[Title('Miúdos')] class extends Component
         Settings::set('supplies.limit_cents', $limit ?: null);
         Settings::set('supplies.notice_min_cents', $min);
         Settings::set('supplies.notice_max_cents', $max);
-        $this->dispatch('toast', message: 'Regras dos miúdos salvas.', type: 'success');
+        $this->dispatch('toast', message: 'Regras dos insumos salvas.', type: 'success');
     }
 
     #[Computed]
@@ -105,7 +105,7 @@ new #[Title('Miúdos')] class extends Component
 
 <div class="space-y-4">
     <a href="{{ route('settings') }}" wire:navigate class="text-sm text-brand-600 hover:underline"><i class="fas fa-arrow-left"></i> Ajustes</a>
-    <h1 class="font-display font-extrabold text-3xl uppercase tracking-wide">Miúdos</h1>
+    <h1 class="font-display font-extrabold text-3xl uppercase tracking-wide">Insumos</h1>
     <p class="text-sm text-gray-600 dark:text-gray-300">É a lista que o mecânico vê em "Usei mais alguma coisa" na execução (sem preço). O preço de venda daqui entra na OS sozinho. Item com "revisar" veio pronto e ainda está sem preço conferido.</p>
 
     <form wire:submit="saveRules" class="{{ $cardClass }} p-4 space-y-3" data-test="regras-miudos">
@@ -125,7 +125,7 @@ new #[Title('Miúdos')] class extends Component
                 @error('noticeMax') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
         </div>
-        <p class="text-xs text-gray-500">Com limite: o orçamento leva "Materiais e miúdos até R$ X" e o cliente já aprova junto; o miúdo lançado na execução dentro do limite não pede novo aceite, e acima dele vira adendo. Sem limite e com a faixa preenchida: o orçamento só avisa do custo adicional, e todo miúdo continua pedindo o aceite. As frases ficam em Ajustes &gt; Textos dos termos. Dá para mudar o limite de uma OS na montagem do orçamento.</p>
+        <p class="text-xs text-gray-500">Com limite: o orçamento leva "Insumos até R$ X" e o cliente já aprova junto; o insumo lançado na execução dentro do limite não pede novo aceite, e acima dele vira adendo. Sem limite e com a faixa preenchida: o orçamento só avisa do custo adicional, e todo insumo continua pedindo o aceite. As frases ficam em Ajustes &gt; Textos dos termos. Dá para mudar o limite de uma OS na montagem do orçamento.</p>
         <div class="flex justify-end"><button type="submit" class="{{ $btnPrimary }}" data-test="salvar-regras-miudos"><i class="fas fa-check"></i> Salvar regras</button></div>
     </form>
 

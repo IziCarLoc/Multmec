@@ -142,7 +142,7 @@ class DemoSeeder extends Seeder
         $checklist = app(TechnicalChecklist::class);
 
         foreach ($checklist->itemsFor($order) as $item) {
-            $checklist->answer($item, $item->is_fluid ? ($item->label === 'Óleo do motor' ? 'media' : 'ideal') : 'ok', null, $robson);
+            $checklist->answer($item, str_starts_with($item->label, 'Óleo do motor') ? 'atencao' : 'ok', null, $robson);
         }
 
         app(InspectionDelivery::class)->markSent($order->fresh(), 'manual', $giovana);

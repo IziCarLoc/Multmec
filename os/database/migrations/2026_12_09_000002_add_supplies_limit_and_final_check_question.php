@@ -10,7 +10,7 @@ return new class extends Migration
 
     public function up(): void
     {
-        // Limite pré-aprovado de miúdos desta OS (em branco = o padrão de Ajustes; 0 = desligado) e a resposta
+        // Limite pré-aprovado de insumos desta OS (em branco = o padrão de Ajustes; 0 = desligado) e a resposta
         // obrigatória da conferência: "Usou algo além do que está na OS?" (quem respondeu e quando).
         Schema::table('service_orders', function (Blueprint $table) {
             if (! Schema::hasColumn('service_orders', 'supplies_limit_cents')) {
@@ -27,7 +27,7 @@ return new class extends Migration
             }
         });
 
-        // Miúdo que coube no limite pré-aprovado: já conta como aprovado e não pede adendo.
+        // Insumo que coube no limite pré-aprovado: já conta como aprovado e não pede adendo.
         if (! Schema::hasColumn('os_items', 'within_supplies_limit')) {
             Schema::table('os_items', function (Blueprint $table) {
                 $table->boolean('within_supplies_limit')->default(false)->after('needs_pricing');

@@ -86,7 +86,7 @@ new class extends Component
         return $this->order->stage === Stage::EmConferencia && app(FinalCheck::class)->canCheck($this->order, auth()->user());
     }
 
-    /** "Usou algo além do que está na OS?": Sim abre a lista de miúdos; Não fica gravado. */
+    /** "Usou algo além do que está na OS?": Sim abre a lista de insumos; Não fica gravado. */
     public function answerSupplies(bool $used, FinalCheck $check): void
     {
         if ($this->attempt(fn () => $check->answerSupplies($this->order, $used, auth()->user()))) {
@@ -275,11 +275,8 @@ new class extends Component
     @if ($order->requires_test_drive)
         <section id="test-drive" class="{{ $cardClass }} p-4 space-y-3" data-test="test-drive">
             <h2 class="font-display font-bold text-xl uppercase tracking-wide">Test drive</h2>
-            @if (! $order->test_drive_authorized)
-                <p class="text-sm font-semibold text-amber-700 dark:text-amber-300"><i class="fas fa-triangle-exclamation"></i> O cliente não autorizou test drive na entrada. Fale com ele antes de sair com o carro.</p>
-            @endif
             <form wire:submit="saveTestDrive" class="space-y-3">
-                <fieldset @disabled(! $canCheck || ! $order->test_drive_authorized) class="grid gap-3 grid-cols-2">
+                <fieldset @disabled(! $canCheck) class="grid gap-3 grid-cols-2">
                     <div>
                         <label class="{{ $labelClass }}" for="kmBefore">Km na saída</label>
                         <input id="kmBefore" type="text" inputmode="numeric" wire:model="kmBefore" class="{{ $inputClass }}" data-test="km-antes">
@@ -310,7 +307,7 @@ new class extends Component
                         @error('route') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
                 </fieldset>
-                @if ($canCheck && $order->test_drive_authorized)
+                @if ($canCheck)
                     <div class="flex items-center justify-end gap-2">
                         @if ($order->test_drive_ended_at) <span class="text-sm text-emerald-700 dark:text-emerald-300 mr-auto"><i class="fas fa-circle-check"></i> {{ $order->test_drive_km_after - $order->test_drive_km_before }} km rodados</span> @endif
                         <button type="submit" class="{{ $btnPrimary }}" data-test="salvar-test-drive"><i class="fas fa-check"></i> Salvar test drive</button>

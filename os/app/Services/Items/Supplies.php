@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Miúdos: o catálogo (Ajustes, só o gestor) e o lançamento rápido na execução ("Usei mais alguma coisa").
+ * Insumos: o catálogo (Ajustes, só o gestor) e o lançamento rápido na execução ("Usei mais alguma coisa").
  * O mecânico escolhe da lista e informa a quantidade; o preço vem do catálogo e ele nunca vê. Item fora da
  * lista entra com texto (e foto opcional) e fica "a precificar" para o atendimento. O item lançado é um item
  * novo da OS: segue a regra do adendo como qualquer outro.
@@ -49,7 +49,7 @@ final class Supplies
         ['Parafuso especial', 'un'],
     ];
 
-    /** Onde se lança miúdo: com o serviço aprovado, em execução e na conferência (a pergunta "usou algo além?"). */
+    /** Onde se lança insumo: com o serviço aprovado, em execução e na conferência (a pergunta "usou algo além?"). */
     public const STAGES = [...Execution::STAGES, Stage::EmConferencia];
 
     public function __construct(private readonly MediaStore $store) {}
@@ -63,7 +63,7 @@ final class Supplies
     }
 
     /**
-     * Refaz quem cabe no limite: os miúdos com preço, na ordem em que foram lançados, até completar o valor
+     * Refaz quem cabe no limite: os insumos com preço, na ordem em que foram lançados, até completar o valor
      * aprovado. O que cabe já fica aprovado (sem adendo); o que passa, ou está sem preço, segue o adendo normal.
      */
     public function rebalance(ServiceOrder $order): void
@@ -85,7 +85,7 @@ final class Supplies
         }
     }
 
-    /** Quanto do limite já foi usado pelos miúdos que couberam nele. */
+    /** Quanto do limite já foi usado pelos insumos que couberam nele. */
     public function used(ServiceOrder $order): int
     {
         return (int) $order->items()->where('within_supplies_limit', true)->get()->sum(fn (OrderItem $item) => (int) $item->lineTotalCents());
@@ -122,7 +122,7 @@ final class Supplies
             ->map(fn (SupplyItem $item) => ['id' => $item->id, 'description' => $item->description, 'unit' => $item->unit]);
     }
 
-    /** Miúdos lançados na execução desta OS (para a tela mostrar e deixar desfazer o que ainda não foi ao cliente). */
+    /** Insumos lançados na execução desta OS (para a tela mostrar e deixar desfazer o que ainda não foi ao cliente). */
     public function launched(ServiceOrder $order): Collection
     {
         return $order->items()->with(['mechanic', 'media'])->where('is_supply', true)->get();
@@ -166,19 +166,19 @@ final class Supplies
         return DB::transaction(fn () => $this->create($order, $by, ['description' => $description, 'quantity' => $quantity, 'needs_pricing' => true]));
     }
 
-    /** Foto do miúdo lançado (ajuda o atendimento a saber o que é). */
+    /** Foto do insumo lançado (ajuda o atendimento a saber o que é). */
     public function attachPhoto(OrderItem $item, UploadedFile $file, ?string $hash, ?int $takenAt, User $by): Media
     {
         $this->assertCanLaunch($item->serviceOrder, $by);
 
         if (! $item->is_supply) {
-            throw new DomainException('Esta foto é para miúdo lançado na execução.');
+            throw new DomainException('Esta foto é para insumo lançado na execução.');
         }
 
         return $this->store->storePhoto($item->serviceOrder, MediaKind::Geral, $file, $hash, $takenAt, $by, ['os_item_id' => $item->id, 'caption' => $item->description]);
     }
 
-    /** Tira o miúdo lançado por engano (enquanto não foi ao cliente num adendo). */
+    /** Tira o insumo lançado por engano (enquanto não foi ao cliente num adendo). */
     public function remove(OrderItem $item, User $by): void
     {
         $order = $item->serviceOrder;
@@ -288,18 +288,18 @@ final class Supplies
     private function assertCanLaunch(ServiceOrder $order, User $by): void
     {
         if (! Gate::forUser($by)->any(['oficina', 'atendimento'])) {
-            throw new DomainException('Sem permissão para lançar miúdos.');
+            throw new DomainException('Sem permissão para lançar insumos.');
         }
 
         if (! in_array($order->stage, self::STAGES, true)) {
-            throw new DomainException('Miúdo usado se lança com o serviço aprovado, em execução ou na conferência.');
+            throw new DomainException('Insumo usado se lança com o serviço aprovado, em execução ou na conferência.');
         }
     }
 
     private function assertGestor(User $by): void
     {
         if (! Gate::forUser($by)->allows('gestor')) {
-            throw new DomainException('Só o gestor muda o catálogo de miúdos.');
+            throw new DomainException('Só o gestor muda o catálogo de insumos.');
         }
     }
 }

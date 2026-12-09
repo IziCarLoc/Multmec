@@ -149,10 +149,11 @@ new #[Title('Ajustes')] class extends Component
             'pickup' => 'Termo de retirada',
             'entry' => 'Vistoria de entrada (declaração do cliente)',
             'approval' => 'Aceite do orçamento',
+            'test_drive' => 'Vistoria de entrada: ciência do test drive',
             'privacy' => 'Aviso de privacidade',
-            'supplies_limit' => 'Orçamento: miúdos pré-aprovados ({valor})',
+            'supplies_limit' => 'Orçamento: insumos pré-aprovados ({valor})',
             'link_geo' => 'Link do orçamento: explicação do pedido de localização',
-            'supplies_notice' => 'Orçamento: aviso de custo adicional de miúdos ({de} e {ate})',
+            'supplies_notice' => 'Orçamento: aviso de custo adicional de insumos ({de} e {ate})',
             default => $key,
         };
     }
@@ -171,7 +172,7 @@ new #[Title('Ajustes')] class extends Component
             ],
             'Ordem de serviço' => [
                 [route('settings.checklists'), 'fa-list-check', 'Checklists', 'ajustes-checklists'],
-                [route('settings.supplies'), 'fa-oil-can', 'Miúdos', 'ajustes-miudos'],
+                [route('settings.supplies'), 'fa-oil-can', 'Insumos', 'ajustes-miudos'],
             ],
             'Financeiro' => [
                 [route('finance.goal').'#regras', 'fa-bullseye', 'Meta e regras do dinheiro', 'ajustes-regras-dinheiro'],
