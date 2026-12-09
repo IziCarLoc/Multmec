@@ -508,6 +508,7 @@ final class Budgets
                 'token' => $token,
                 'expires_at' => $expires->isFuture() ? $expires : now()->addDay(),
                 'created_by' => $by->id,
+                'sent_to_phone' => Phone::digits($this->recipientPhone($budget->serviceOrder)) ?: null,
             ]);
         });
     }
@@ -524,9 +525,31 @@ final class Budgets
     }
 
     /** Visita ao link (inclusive a prévia do WhatsApp): só conta, não muda nada. */
-    public function viewed(PublicLink $link): void
+    public function viewed(PublicLink $link, ?string $ip = null, ?string $userAgent = null): void
     {
         $link->forceFill(['views' => $link->views + 1, 'last_viewed_at' => now()])->save();
+        $link->visits()->create(['ip' => $ip, 'user_agent' => $userAgent !== null ? mb_substr($userAgent, 0, 255) : null]);
+    }
+
+    /** O último link deste orçamento, em qualquer situação (para mostrar "visualizado", "vencido", "cancelado"). */
+    public function latestLink(Budget $budget): ?PublicLink
+    {
+        return $budget->links()->with('budget')->latest('id')->first();
+    }
+
+    /** Cancelar o link: o endereço para de aceitar resposta na hora (mandou para o número errado, mudou o orçamento). */
+    public function revokeLink(PublicLink $link, User $by): PublicLink
+    {
+        $this->assertAtendimento($by);
+
+        if (! $link->isUsable()) {
+            throw new DomainException('Este link já não vale (respondido, vencido ou cancelado).');
+        }
+
+        $link->update(['revoked_at' => now(), 'revoked_by' => $by->id]);
+        AuditLog::record($link->budget->serviceOrder, 'budget.link_revoked', null, ['orcamento' => $link->budget->number, 'link' => $link->id]);
+
+        return $link;
     }
 
     /**

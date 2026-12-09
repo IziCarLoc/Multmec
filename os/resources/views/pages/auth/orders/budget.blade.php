@@ -241,6 +241,18 @@ new class extends Component
     }
 
     /** Link para o cliente responder: cria (ou recria) e devolve o endereço para copiar e a conversa do WhatsApp. */
+    /** Cancelar o link que está com o cliente (o endereço para de aceitar resposta). */
+    public function revokeLink(Budgets $budgets): void
+    {
+        $budget = $this->pending;
+        $link = $budget ? $budgets->activeLink($budget) : null;
+
+        if ($link && $this->attempt(fn () => $budgets->revokeLink($link, auth()->user()))) {
+            $this->dispatch('toast', message: 'Link cancelado.', type: 'success');
+            $this->changed();
+        }
+    }
+
     public function createLink(Budgets $budgets): ?array
     {
         $budget = $this->pending;
@@ -509,7 +521,7 @@ new class extends Component
                         </button>
                         <button type="button" x-show="file" x-cloak x-on:click="send()" class="{{ $btnPrimary }}" data-test="enviar"><i class="fas fa-share-nodes"></i> PDF pronto: escolher o contato</button>
                     </div>
-                    <div class="flex flex-wrap gap-2" x-data="{ copied: false, url: @js(($l = $budgets->activeLink($budget)) ? $l->url() : null), wa: null }">
+                    <div class="flex flex-wrap gap-2" wire:key="envio-link-{{ $budgets->activeLink($budget)?->id ?? 0 }}" x-data="{ copied: false, url: @js(($l = $budgets->activeLink($budget)) ? $l->url() : null), wa: @js($l ? $budgets->whatsappLink($budget, $l->url()) : null) }">
                         <button type="button" x-on:click="navigator.clipboard.writeText(@js($budgets->summary($budget))); copied = true; setTimeout(() => copied = false, 2000)" class="{{ $btnSecondary }}" data-test="copiar-resumo"><i class="fas fa-copy"></i> <span x-text="copied ? 'Resumo copiado' : 'Copiar resumo'"></span></button>
                         @unless ($order->isIziApproval())
                             <button type="button" x-on:click="$wire.createLink().then(r => { if (r) { url = r.url; wa = r.whatsapp; navigator.clipboard?.writeText(r.url) } })" class="{{ $btnSecondary }}" data-test="criar-link"><i class="fas fa-link"></i> <span x-text="url ? 'Gerar link novo' : 'Link para o cliente responder'"></span></button>
@@ -522,6 +534,26 @@ new class extends Component
                             </template>
                         @endunless
                     </div>
+                    @if ($last = $budgets->latestLink($budget))
+                        <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm space-y-2" data-test="situacao-link">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="flex-1 min-w-[10rem]"><i class="fas fa-link text-gray-400"></i> <strong data-test="situacao-link-texto">{{ $last->status()['label'] }}</strong>{{ $last->sent_to_phone ? ' · para '.\App\Support\Phone::format($last->sent_to_phone) : '' }}{{ $last->isUsable() ? ' · vale até '.$last->expires_at->format('d/m') : '' }}</span>
+                                @if ($last->isUsable())
+                                    <button type="button" wire:click="revokeLink" wire:confirm="Cancelar o link? O cliente não consegue mais responder por ele." class="{{ $btnSecondary }} text-sm text-red-600" data-test="cancelar-link"><i class="fas fa-ban"></i> Cancelar link</button>
+                                @endif
+                            </div>
+                            @if ($last->views > 0)
+                                <details class="text-xs text-gray-500">
+                                    <summary class="cursor-pointer">Aberturas do link ({{ $last->views }})</summary>
+                                    <ul class="mt-1 space-y-0.5">
+                                        @foreach ($last->visits()->limit(10)->get() as $visit)
+                                            <li wire:key="visita-{{ $visit->id }}">{{ $visit->created_at->format('d/m H:i:s') }} · {{ $visit->ip ?: 'sem IP' }} · {{ \Illuminate\Support\Str::limit((string) $visit->user_agent, 60) }}</li>
+                                        @endforeach
+                                    </ul>
+                                </details>
+                            @endif
+                        </div>
+                    @endif
                     <p class="text-xs text-gray-500">Mandar para: {{ \App\Support\Phone::format($budgets->recipientPhone($order)) ?: 'sem WhatsApp cadastrado' }}{{ $order->isIziApproval() ? ' (investidor / Izi)' : '' }}.</p>
                     @if ($askSentConfirmation)
                         <div class="rounded-lg bg-amber-50 dark:bg-amber-900/30 p-3 text-sm space-y-2">

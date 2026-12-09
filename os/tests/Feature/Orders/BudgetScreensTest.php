@@ -171,6 +171,41 @@ class BudgetScreensTest extends TestCase
         $this->get('/orcamento/'.$link->token)->assertOk()->assertSee('Orçamento aprovado')->assertDontSee('data-test="aprovar"', false);
     }
 
+    public function test_tela_mostra_a_situacao_do_link_e_cancela(): void
+    {
+        $order = $this->quotingOrder();
+        $giovana = User::factory()->atendimento()->create();
+        $budget = $this->sentBudget($order, $giovana);
+        $link = app(Budgets::class)->createLink($budget, $giovana);
+
+        $this->get('/orcamento/'.$link->token)->assertOk();
+        $this->assertSame(1, $link->visits()->count());
+
+        Livewire::actingAs($giovana)->test('pages::auth.orders.budget', ['order' => $order->fresh()])
+            ->assertSee('Visualizado em')
+            ->assertSee('Cancelar link')
+            ->call('revokeLink')
+            ->assertSee('Link cancelado em')
+            ->assertDontSee('data-test="cancelar-link"', false);
+
+        $this->get('/orcamento/'.$link->token)->assertOk()->assertDontSee('data-test="aprovar"', false);
+    }
+
+    public function test_respostas_pelo_link_tem_limite_de_tentativas(): void
+    {
+        $order = $this->quotingOrder();
+        $giovana = User::factory()->atendimento()->create();
+        $link = app(Budgets::class)->createLink($this->sentBudget($order, $giovana), $giovana);
+        $screen = Livewire::test('pages::public.budget', ['token' => $link->token]);
+
+        foreach (range(1, 10) as $try) {
+            $screen->call('approve');
+        }
+
+        $screen->set('signerName', 'Cliente de Teste')->set('signerDocument', self::CPF)->call('approve')->assertHasErrors('signerName');
+        $this->assertSame(Budget::STATUS_SENT, $link->budget->fresh()->status);
+    }
+
     public function test_pdf_do_orcamento_so_para_quem_ve_preco(): void
     {
         $order = $this->quotingOrder();

@@ -6,6 +6,7 @@ use App\Models\PublicLink;
 use App\Services\Budgets\Budgets;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -43,7 +44,7 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
         $link = $this->link();
         abort_unless($link, 404);
 
-        $budgets->viewed($link);
+        $budgets->viewed($link, request()->ip(), request()->userAgent());
         $this->approvedItems = collect($link->budget->snapshot['itens'])->pluck('id')->all();
     }
 
@@ -52,12 +53,24 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
         return app(Budgets::class)->findLink($this->token);
     }
 
+    /** Limite de tentativas de resposta por aparelho (o limite da rota só vale para abrir a página). */
+    private function throttle(): void
+    {
+        $key = 'orcamento-resposta:'.request()->ip();
+
+        if (RateLimiter::tooManyAttempts($key, 10)) {
+            throw new \DomainException('Muitas tentativas seguidas. Espere um minuto e tente de novo.');
+        }
+
+        RateLimiter::hit($key, 60);
+    }
+
     public function approve(Budgets $budgets): void
     {
         $link = $this->link();
         abort_unless($link, 404);
 
-        $done = $this->attempt(fn () => $budgets->answerByLink($link, true, [
+        $done = $this->attempt(fn () => $this->throttle() ?? $budgets->answerByLink($link, true, [
             'items' => array_map('intval', $this->approvedItems),
             'non_original' => $this->nonOriginal,
             'signer_name' => $this->signerName,
@@ -74,7 +87,7 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
         $link = $this->link();
         abort_unless($link, 404);
 
-        $done = $this->attempt(fn () => $budgets->answerByLink($link, false, [
+        $done = $this->attempt(fn () => $this->throttle() ?? $budgets->answerByLink($link, false, [
             'reason' => $this->reason,
             'signer_name' => $this->signerName,
             'signer_document' => $this->signerDocument,

@@ -197,6 +197,65 @@ class BudgetsTest extends TestCase
         $this->assertSame(Consent::PURPOSE_REFUSAL, $budget->consent->purpose);
     }
 
+    public function test_trilha_do_link_grava_cada_abertura_o_telefone_e_a_situacao(): void
+    {
+        $budget = $this->send($this->readyOrder());
+        $link = $this->budgets()->createLink($budget, $this->giovana);
+
+        $this->assertSame('enviado', $link->status()['key']);
+        $this->assertNotNull($link->sent_to_phone);
+
+        $this->budgets()->viewed($link, '200.1.2.3', 'Android');
+        $this->budgets()->viewed($link, '200.1.2.4', 'iPhone');
+        $link->refresh();
+
+        $this->assertSame(2, $link->views);
+        $this->assertSame(['iPhone', 'Android'], $link->visits()->pluck('user_agent')->all());
+        $this->assertSame('visualizado', $link->status()['key']);
+
+        $this->travelTo(now()->addDays(30));
+        $this->assertSame('vencido', $link->fresh()->status()['key']);
+    }
+
+    public function test_link_cancelado_nao_aceita_resposta_e_fica_registrado(): void
+    {
+        $order = $this->readyOrder();
+        $budget = $this->send($order);
+        $link = $this->budgets()->createLink($budget, $this->giovana);
+
+        $this->budgets()->revokeLink($link, $this->giovana);
+        $link->refresh();
+
+        $this->assertSame(['cancelado', $this->giovana->id], [$link->status()['key'], $link->revoked_by]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'budget.link_revoked']);
+
+        try {
+            $this->budgets()->answerByLink($link, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF], '200.1.2.3', 'Android');
+            $this->fail('Link cancelado não pode aprovar.');
+        } catch (DomainException) {
+            $this->assertSame(Budget::STATUS_SENT, $budget->fresh()->status);
+        }
+
+        $this->expectException(DomainException::class);
+        $this->budgets()->revokeLink($link, $this->giovana);
+    }
+
+    public function test_link_de_orcamento_antigo_morre_quando_o_gestor_volta_a_etapa_e_o_respondido_mostra_a_resposta(): void
+    {
+        $order = $this->readyOrder();
+        $budget = $this->send($order);
+        $old = $this->budgets()->createLink($budget, $this->giovana);
+        $new = $this->budgets()->createLink($budget->fresh(), $this->giovana);
+
+        $this->assertFalse($old->fresh()->isUsable());
+
+        $this->budgets()->answerByLink($new, true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF], '200.1.2.3', 'Android');
+        $this->assertSame('aprovado', $new->fresh()->status()['key']);
+
+        $this->expectException(DomainException::class);
+        $this->budgets()->answerByLink($new->fresh(), true, ['items' => $budget->items->pluck('id')->all(), 'signer_name' => 'Cliente de Teste', 'signer_document' => self::CPF], '200.1.2.3', 'Android');
+    }
+
     public function test_link_do_cliente_vale_uma_vez_dentro_da_validade(): void
     {
         $order = $this->readyOrder();
