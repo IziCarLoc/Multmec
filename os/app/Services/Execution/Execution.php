@@ -35,7 +35,7 @@ final class Execution
     /** @return Collection<int, OrderItem> */
     public function approvedParts(ServiceOrder $order): Collection
     {
-        return $order->items()->with('media')->get()->filter(fn (OrderItem $i) => $i->isPart() && $i->isApproved())->values();
+        return $order->items()->with('media')->get()->filter(fn (OrderItem $i) => $i->isPart() && $i->isApproved() && ! $i->is_supply)->values();
     }
 
     /** Peça aprovada que ainda não chegou (a do estoque já está na oficina). */

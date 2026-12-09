@@ -156,7 +156,7 @@ class SuppliesTest extends TestCase
         $order = $this->order(Stage::EmExecucao);
         $oil = $this->oil();
 
-        Livewire::actingAs($this->robson)->test('pages::auth.orders.execution', ['order' => $order])
+        Livewire::actingAs($this->robson)->test('pages::auth.orders.supplies', ['order' => $order])
             ->set('supplyOpen', true)
             ->assertSee('Óleo de teste 5W30')
             ->assertDontSee('45,00')
@@ -174,7 +174,7 @@ class SuppliesTest extends TestCase
     {
         $order = $this->order(Stage::EmExecucao);
 
-        $screen = Livewire::actingAs($this->robson)->test('pages::auth.orders.execution', ['order' => $order])
+        $screen = Livewire::actingAs($this->robson)->test('pages::auth.orders.supplies', ['order' => $order])
             ->set('supplyOpen', true)
             ->set('supplyOffList', true)
             ->call('launchSupply')

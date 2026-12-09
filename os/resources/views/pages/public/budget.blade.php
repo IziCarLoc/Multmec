@@ -162,6 +162,7 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
             <p><strong>Previsão de entrega:</strong> {{ $s['previsao'] ? CarbonImmutable::parse($s['previsao'])->format('d/m/Y') : 'a combinar' }}</p>
             <p><strong>Validade:</strong> até {{ $link->expires_at->format('d/m/Y') }}</p>
             @if ($s['observacoes']) <p><strong>Observações:</strong> {{ $s['observacoes'] }}</p> @endif
+            @if (\App\Services\Budgets\Budgets::suppliesText($s['miudos'] ?? null)) <p data-test="miudos-orcamento"><strong>Materiais e miúdos:</strong> {!! nl2br(e(\App\Services\Budgets\Budgets::suppliesText($s['miudos']))) !!}</p> @endif
             <details class="pt-2">
                 <summary class="cursor-pointer text-brand-600">Garantia e autorização</summary>
                 <p class="mt-2 whitespace-pre-line text-xs text-gray-700 dark:text-gray-200">{{ $s['garantia'] }}</p>

@@ -4,7 +4,9 @@ namespace App\Services\Items;
 
 use App\Enums\MediaKind;
 use App\Enums\PartOrigin;
+use App\Enums\Stage;
 use App\Models\AuditLog;
+use App\Models\Budget;
 use App\Models\Media;
 use App\Models\OrderItem;
 use App\Models\ServiceOrder;
@@ -47,7 +49,47 @@ final class Supplies
         ['Parafuso especial', 'un'],
     ];
 
+    /** Onde se lança miúdo: com o serviço aprovado, em execução e na conferência (a pergunta "usou algo além?"). */
+    public const STAGES = [...Execution::STAGES, Stage::EmConferencia];
+
     public function __construct(private readonly MediaStore $store) {}
+
+    /** Limite pré-aprovado desta OS: o que o cliente aceitou no orçamento (0 = sem limite). */
+    public function limit(ServiceOrder $order): int
+    {
+        $budget = $order->budgets()->where('kind', Budget::KIND_BUDGET)->where('status', Budget::STATUS_APPROVED)->reorder('number', 'desc')->first();
+
+        return (int) ($budget?->snapshot['miudos']['limite'] ?? 0);
+    }
+
+    /**
+     * Refaz quem cabe no limite: os miúdos com preço, na ordem em que foram lançados, até completar o valor
+     * aprovado. O que cabe já fica aprovado (sem adendo); o que passa, ou está sem preço, segue o adendo normal.
+     */
+    public function rebalance(ServiceOrder $order): void
+    {
+        $left = $this->limit($order);
+
+        foreach ($order->items()->where('is_supply', true)->whereNull('budget_id')->orderBy('id')->get() as $item) {
+            $total = $item->lineTotalCents();
+            $fits = $total !== null && ! $item->needs_pricing && $total <= $left;
+
+            if ($fits) {
+                $left -= $total;
+            }
+
+            if ($item->within_supplies_limit !== $fits) {
+                $item->update(['within_supplies_limit' => $fits, 'approval' => $fits ? OrderItem::APPROVED : null]);
+                AuditLog::record($order, $fits ? 'supply.within_limit' : 'supply.over_limit', null, ['item' => $item->id, 'descricao' => $item->description]);
+            }
+        }
+    }
+
+    /** Quanto do limite já foi usado pelos miúdos que couberam nele. */
+    public function used(ServiceOrder $order): int
+    {
+        return (int) $order->items()->where('within_supplies_limit', true)->get()->sum(fn (OrderItem $item) => (int) $item->lineTotalCents());
+    }
 
     public static function seedDefaults(): void
     {
@@ -108,8 +150,9 @@ final class Supplies
                 'needs_pricing' => $supply->price_cents === null,
             ]);
             $supply->increment('uses');
+            $this->rebalance($order);
 
-            return $item;
+            return $item->refresh();
         });
     }
 
@@ -133,6 +176,21 @@ final class Supplies
         }
 
         return $this->store->storePhoto($item->serviceOrder, MediaKind::Geral, $file, $hash, $takenAt, $by, ['os_item_id' => $item->id, 'caption' => $item->description]);
+    }
+
+    /** Tira o miúdo lançado por engano (enquanto não foi ao cliente num adendo). */
+    public function remove(OrderItem $item, User $by): void
+    {
+        $order = $item->serviceOrder;
+        $this->assertCanLaunch($order, $by);
+
+        if (! $item->is_supply || $item->isFrozen()) {
+            throw new DomainException('Este item já foi para o cliente e não sai mais por aqui.');
+        }
+
+        AuditLog::record($order, 'supply.removed', null, ['item' => $item->id, 'descricao' => $item->description]);
+        $item->delete();
+        $this->rebalance($order);
     }
 
     /** @param array<string, mixed> $values */
@@ -233,8 +291,8 @@ final class Supplies
             throw new DomainException('Sem permissão para lançar miúdos.');
         }
 
-        if (! in_array($order->stage, Execution::STAGES, true)) {
-            throw new DomainException('Miúdo usado se lança com o serviço aprovado ou em execução.');
+        if (! in_array($order->stage, self::STAGES, true)) {
+            throw new DomainException('Miúdo usado se lança com o serviço aprovado, em execução ou na conferência.');
         }
     }
 

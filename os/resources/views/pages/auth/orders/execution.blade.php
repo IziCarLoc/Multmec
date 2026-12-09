@@ -8,8 +8,6 @@ use App\Models\OrderItem;
 use App\Models\ServiceOrder;
 use App\Services\Execution\Execution;
 use App\Services\Execution\WorkLog;
-use App\Services\Items\OrderItems;
-use App\Services\Items\Supplies;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -38,19 +36,6 @@ new class extends Component
 
     public string $sealNumber = '';
 
-    /** "Usei mais alguma coisa": lista aberta, busca, item escolhido e quantidade. */
-    public bool $supplyOpen = false;
-
-    public string $supplySearch = '';
-
-    public ?int $supplyId = null;
-
-    public string $supplyQty = '1';
-
-    public bool $supplyOffList = false;
-
-    public string $supplyText = '';
-
     public function mount(ServiceOrder $order): void
     {
         $this->order = $order;
@@ -68,7 +53,7 @@ new class extends Component
 
     private function changed(): void
     {
-        unset($this->parts, $this->seals, $this->totals, $this->open, $this->supplies);
+        unset($this->parts, $this->seals, $this->totals, $this->open);
         $this->order->refresh();
         $this->dispatch('order-updated');
     }
@@ -95,64 +80,6 @@ new class extends Component
     public function open()
     {
         return app(WorkLog::class)->open($this->order);
-    }
-
-    /** Lista de miúdos para escolher: sem preço (o mecânico não vê valor nenhum). */
-    #[Computed]
-    public function supplyOptions()
-    {
-        return app(Supplies::class)->picker($this->supplySearch);
-    }
-
-    #[Computed]
-    public function supplies()
-    {
-        return app(Supplies::class)->launched($this->order);
-    }
-
-    public function canLaunchSupply(): bool
-    {
-        return $this->editable() && auth()->user()->canAny(['oficina', 'atendimento']);
-    }
-
-    public function updatedSupplySearch(): void
-    {
-        unset($this->supplyOptions);
-    }
-
-    public function closeSupply(): void
-    {
-        $this->reset('supplyOpen', 'supplySearch', 'supplyId', 'supplyQty', 'supplyOffList', 'supplyText');
-        $this->resetValidation();
-        unset($this->supplyOptions);
-    }
-
-    public function stepSupply(int $by): void
-    {
-        $this->supplyQty = (string) max(1, (int) round((float) str_replace(',', '.', $this->supplyQty)) + $by);
-    }
-
-    public function launchSupply(Supplies $supplies): void
-    {
-        $user = auth()->user();
-        $done = $this->supplyOffList
-            ? $this->attempt(fn () => $supplies->offList($this->order, $this->supplyText, $this->supplyQty, $user), 'supplyText')
-            : $this->attempt(fn () => $supplies->use($this->order, \App\Models\SupplyItem::query()->findOrFail($this->supplyId), $this->supplyQty, $user), 'supplyQty');
-
-        if ($done) {
-            $this->dispatch('toast', message: 'Lançado na OS.', type: 'success');
-            $this->closeSupply();
-            $this->changed();
-        }
-    }
-
-    public function removeSupply(int $id, OrderItems $items): void
-    {
-        $item = $this->find($id);
-
-        if ($item->is_supply && $this->attempt(fn () => $items->remove($item, auth()->user()))) {
-            $this->changed();
-        }
     }
 
     public function inExecution(): bool
@@ -221,7 +148,7 @@ new class extends Component
         }
     }
 
-    /** Foto: "velha:12", "nova:12" (peça), "miudo:12" (miúdo lançado) ou "lacre" (com o número digitado). */
+    /** Foto: "velha:12", "nova:12" (peça) ou "lacre" (com o número digitado). */
     public function savePhoto(string $slot, ?string $hash, ?int $takenAt, Execution $execution): void
     {
         if (! $this->upload) {
@@ -234,7 +161,6 @@ new class extends Component
 
         $done = $this->attempt(fn () => match ($type) {
             'velha', 'nova' => $execution->storePartPhoto($this->find((int) $key), $type, $this->upload, $hash, $takenAt, $user),
-            'miudo' => app(Supplies::class)->attachPhoto($this->find((int) $key), $this->upload, $hash, $takenAt, $user),
             'lacre' => $execution->storeSeal($this->order, $this->sealNumber, $this->upload, $hash, $takenAt, $user),
             default => null,
         });
@@ -296,8 +222,10 @@ new class extends Component
     <section class="{{ $cardClass }} divide-y divide-gray-100 dark:divide-gray-700" data-test="pecas-execucao">
         <h2 class="p-4 font-display font-bold text-xl uppercase tracking-wide">Peças aprovadas</h2>
         @forelse ($this->parts as $part)
-            @php($old = $part->media->where('kind', MediaKind::PecaVelha)->sortByDesc('id')->first())
-            @php($new = $part->media->where('kind', MediaKind::PecaNova)->sortByDesc('id')->first())
+            @php
+                $old = $part->media->where('kind', MediaKind::PecaVelha)->sortByDesc('id')->first();
+                $new = $part->media->where('kind', MediaKind::PecaNova)->sortByDesc('id')->first();
+            @endphp
             <div id="peca-{{ $part->id }}" class="p-4 space-y-3" wire:key="p-{{ $part->id }}">
                 <div class="flex flex-wrap items-start gap-2">
                     <div class="min-w-0 w-full sm:w-auto sm:flex-1">
@@ -420,86 +348,7 @@ new class extends Component
         @endif
     </section>
 
-    {{-- Usei mais alguma coisa: miúdos do catálogo, sem preço na tela --}}
-    @if ($this->canLaunchSupply() || $this->supplies->isNotEmpty())
-        <section id="miudos" class="{{ $cardClass }} p-4 space-y-3" data-test="miudos">
-            <div class="flex flex-wrap items-center gap-2">
-                <h2 class="font-display font-bold text-xl uppercase tracking-wide mr-auto">Usei mais alguma coisa</h2>
-                @if ($this->canLaunchSupply() && ! $supplyOpen)
-                    <button type="button" wire:click="$set('supplyOpen', true)" class="{{ $btnPrimary }}" data-test="usei-mais"><i class="fas fa-plus"></i> Lançar</button>
-                @endif
-            </div>
-
-            @if ($supplyOpen && $this->canLaunchSupply())
-                @php($chosen = $supplyId ? \App\Models\SupplyItem::query()->find($supplyId)?->only(['id', 'description', 'unit']) : null)
-                <div class="space-y-3" data-test="lista-miudos">
-                    @if (! $chosen && ! $supplyOffList)
-                        <input type="search" wire:model.live.debounce.300ms="supplySearch" placeholder="Procurar (óleo, lâmpada, abraçadeira…)" class="{{ $inputClass }}" data-test="busca-miudo" autocomplete="off">
-                        <div class="grid grid-cols-2 gap-2">
-                            @foreach ($this->supplyOptions as $option)
-                                <button type="button" wire:click="$set('supplyId', {{ $option['id'] }})" wire:key="so-{{ $option['id'] }}" class="{{ $btnSecondary }} text-sm text-left justify-start" data-test="miudo-{{ $option['id'] }}">{{ $option['description'] }}</button>
-                            @endforeach
-                        </div>
-                        @if ($this->supplyOptions->isEmpty())
-                            <p class="text-sm text-gray-500">Nada com esse nome na lista.</p>
-                        @endif
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" wire:click="$set('supplyOffList', true)" class="{{ $btnSecondary }} text-sm" data-test="fora-da-lista"><i class="fas fa-pen"></i> Não está na lista</button>
-                            <button type="button" wire:click="closeSupply" class="{{ $btnSecondary }} text-sm">Fechar</button>
-                        </div>
-                    @else
-                        @if ($supplyOffList)
-                            <div>
-                                <label class="{{ $labelClass }}" for="supplyText">O que você usou?</label>
-                                <input id="supplyText" type="text" wire:model="supplyText" maxlength="160" placeholder="Ex.: conector do sensor de ré" class="{{ $inputClass }}" data-test="texto-miudo">
-                                @error('supplyText') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                                <p class="mt-1 text-xs text-gray-500">O atendimento confere e cuida do resto. Depois de lançar dá para tirar uma foto.</p>
-                            </div>
-                        @else
-                            <p class="font-semibold" data-test="miudo-escolhido">{{ $chosen['description'] ?? '' }}</p>
-                        @endif
-                        <div>
-                            <label class="{{ $labelClass }}" for="supplyQty">Quantidade{{ ! $supplyOffList && $chosen ? ' ('.$chosen['unit'].')' : '' }}</label>
-                            <div class="flex items-center gap-2">
-                                <button type="button" wire:click="stepSupply(-1)" class="{{ $btnSecondary }} w-12" aria-label="Menos"><i class="fas fa-minus"></i></button>
-                                <input id="supplyQty" type="text" inputmode="decimal" wire:model="supplyQty" class="{{ $inputClass }} text-center" data-test="qtd-miudo">
-                                <button type="button" wire:click="stepSupply(1)" class="{{ $btnSecondary }} w-12" aria-label="Mais"><i class="fas fa-plus"></i></button>
-                            </div>
-                            @error('supplyQty') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" wire:click="launchSupply" class="{{ $btnPrimary }} flex-1" data-test="lancar-miudo"><i class="fas fa-check"></i> Lançar na OS</button>
-                            <button type="button" wire:click="closeSupply" class="{{ $btnSecondary }}">Cancelar</button>
-                        </div>
-                    @endif
-                </div>
-            @endif
-
-            @foreach ($this->supplies as $supply)
-                @php($photo = $supply->media->sortByDesc('id')->first())
-                @php($slot = 'miudo:'.$supply->id)
-                <div class="flex flex-wrap items-center gap-2 text-sm border-t border-gray-100 dark:border-gray-700 pt-2" wire:key="su-{{ $supply->id }}" data-test="miudo-lancado-{{ $supply->id }}">
-                    @if ($photo)
-                        <a href="{{ $photo->url() }}" target="_blank" class="shrink-0"><img src="{{ $photo->url('mini') }}" alt="" class="size-11 rounded object-cover" loading="lazy"></a>
-                    @endif
-                    <div class="flex-1 min-w-[8rem]">
-                        <p class="font-semibold">{{ $supply->description }}</p>
-                        <p class="text-xs text-gray-500">{{ $supply->quantityLabel() }} · {{ $supply->mechanic?->short_name ?? 'atendimento' }} · {{ $supply->created_at->format('d/m H:i') }}{{ $supply->supply_item_id ? '' : ' · fora da lista' }}</p>
-                    </div>
-                    @if ($this->canLaunchSupply() && ! $supply->isFrozen())
-                        @if (! $supply->supply_item_id)
-                            <label class="{{ $btnSecondary }} text-sm cursor-pointer" data-test="foto-miudo-{{ $supply->id }}">
-                                <input type="file" accept="image/*" capture="environment" class="sr-only" x-on:change="take($event, '{{ $slot }}')">
-                                <span x-show="busy !== '{{ $slot }}'"><i class="fas fa-camera"></i> {{ $photo ? 'Refazer' : 'Foto' }}</span>
-                                <span x-show="busy === '{{ $slot }}'" x-cloak><i class="fas fa-spinner fa-spin"></i></span>
-                            </label>
-                        @endif
-                        <button type="button" wire:click="removeSupply({{ $supply->id }})" wire:confirm="Tirar &quot;{{ $supply->description }}&quot; da OS?" class="min-h-11 px-3 text-red-600" title="Remover" data-test="tirar-miudo-{{ $supply->id }}"><i class="fas fa-trash"></i></button>
-                    @endif
-                </div>
-            @endforeach
-        </section>
-    @endif
+    <livewire:pages::auth.orders.supplies :order="$order" :key="'miudos-'.$order->id.'-'.$order->stage->value" />
 
     @if ($this->inExecution())
         <div class="{{ $cardClass }} p-4 flex flex-wrap items-center gap-2 text-sm">

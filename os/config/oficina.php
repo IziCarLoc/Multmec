@@ -55,6 +55,15 @@ return [
 
     // Conferência de compras (Financeiro > Compras). Padrões do sistema anterior (Node); o gestor muda em
     // Ajustes > Conferência de compras. O CNPJ da oficina é o das unidades (Ajustes > Oficina e numeração).
+    'supplies' => [
+        // Limite pré-aprovado de miúdos por OS (centavos): vai no orçamento como "Materiais e miúdos até R$ X".
+        // Em branco ou zero = desligado (todo miúdo lançado na execução vira adendo). Definido em Ajustes > Miúdos.
+        'limit_cents' => null,
+        // Aviso no orçamento quando não há limite: "poderá haver custo adicional entre X e Y". Em branco = sem aviso.
+        'notice_min_cents' => null,
+        'notice_max_cents' => null,
+    ],
+
     'purchases' => [
         // OS a partir desta data entram no aviso "OS com custo de peça e nenhuma nota" (vazio = 1º dia do mês atual).
         'audit_since' => null,
@@ -78,6 +87,8 @@ return [
         'pickup' => "[REVISAR COM ADVOGADO]\nDeclaro que recebi o veículo descrito nesta OS, conferi o checklist de saída e as fotos de entrada e saída, e recebi as orientações de garantia.",
         'entry' => "[REVISAR COM ADVOGADO]\nDeclaro que o veículo foi recebido no estado registrado nesta vistoria (fotos, avarias, combustível, quilometragem, objetos e acessórios).",
         'approval' => "[REVISAR COM ADVOGADO]\nAutorizo a execução dos serviços e a aplicação das peças descritas neste orçamento, nas condições informadas. Serviços ou peças não previstos só serão executados após nova autorização.",
+        'supplies_limit' => "[REVISAR]\nMateriais e miúdos (parafusos, abraçadeiras, conectores e similares): até {valor} já ficam aprovados com este orçamento e só são cobrados se forem usados.",
+        'supplies_notice' => "[REVISAR]\nPoderá haver custo adicional entre {de} e {ate} referente a parafusos, abraçadeiras e outros materiais miúdos, sempre com a sua aprovação antes.",
         'privacy' => "[REVISAR COM ADVOGADO]\nAviso de privacidade: [quem trata os dados, para quê, com quem compartilha, por quanto tempo e como falar com a oficina].",
     ],
 ];

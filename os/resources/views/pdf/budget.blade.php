@@ -117,6 +117,9 @@
     @if ($s['observacoes'])
         <tr><td class="k">Observações</td><td>{{ $s['observacoes'] }}</td></tr>
     @endif
+    @if (\App\Services\Budgets\Budgets::suppliesText($s['miudos'] ?? null))
+        <tr><td class="k">Materiais e miúdos</td><td>{!! nl2br(e(\App\Services\Budgets\Budgets::suppliesText($s['miudos']))) !!}</td></tr>
+    @endif
 </table>
 
 @if ($s['tem_nao_original'])

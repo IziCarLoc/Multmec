@@ -137,6 +137,8 @@ new #[Title('Ajustes')] class extends Component
             'entry' => 'Vistoria de entrada (declaração do cliente)',
             'approval' => 'Aceite do orçamento',
             'privacy' => 'Aviso de privacidade',
+            'supplies_limit' => 'Orçamento: miúdos pré-aprovados ({valor})',
+            'supplies_notice' => 'Orçamento: aviso de custo adicional de miúdos ({de} e {ate})',
             default => $key,
         };
     }

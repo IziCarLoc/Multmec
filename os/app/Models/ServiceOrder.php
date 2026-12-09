@@ -79,6 +79,10 @@ class ServiceOrder extends Model
         'final_check_template',
         'final_check_round',
         'final_checker_id',
+        'supplies_limit_cents',
+        'supplies_answer',
+        'supplies_answered_by',
+        'supplies_answered_at',
         'replaced_parts',
         'delivered_by',
         'invoice_updated_at',
@@ -114,6 +118,8 @@ class ServiceOrder extends Model
             'test_drive_started_at' => 'datetime',
             'test_drive_ended_at' => 'datetime',
             'final_check_round' => 'integer',
+            'supplies_limit_cents' => 'integer',
+            'supplies_answered_at' => 'datetime',
             'invoice_updated_at' => 'datetime',
         ];
     }

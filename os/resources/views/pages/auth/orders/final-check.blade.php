@@ -54,6 +54,8 @@ new class extends Component
         $this->route = (string) $order->test_drive_route;
     }
 
+    public bool $openSupplies = false;
+
     private function changed(): void
     {
         unset($this->items, $this->wheels);
@@ -82,6 +84,15 @@ new class extends Component
     public function canCheck(): bool
     {
         return $this->order->stage === Stage::EmConferencia && app(FinalCheck::class)->canCheck($this->order, auth()->user());
+    }
+
+    /** "Usou algo além do que está na OS?": Sim abre a lista de miúdos; Não fica gravado. */
+    public function answerSupplies(bool $used, FinalCheck $check): void
+    {
+        if ($this->attempt(fn () => $check->answerSupplies($this->order, $used, auth()->user()))) {
+            $this->openSupplies = $used;
+            $this->changed();
+        }
     }
 
     public function start(string $template, FinalCheck $check): void
@@ -238,6 +249,27 @@ new class extends Component
                 @endforeach
             </div>
         </section>
+    @endif
+
+    @if ($order->stage === Stage::EmConferencia || $order->supplies_answer !== null)
+        <section id="usou-algo" class="{{ $cardClass }} p-4 space-y-3" data-test="usou-algo">
+            <h2 class="font-display font-bold text-xl uppercase tracking-wide">Usou algo além do que está na OS?</h2>
+            <p class="text-sm text-gray-600 dark:text-gray-300">Pergunte a quem fez o serviço: abraçadeira, parafuso, conector, mangueira, lâmpada, óleo, qualquer coisa que não esteja nas peças da OS.</p>
+            @if ($canCheck)
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" wire:click="answerSupplies(true)" class="{{ $order->supplies_answer === 'sim' ? $btnPrimary : $btnSecondary }}" data-test="usou-sim">Sim, usou</button>
+                    <button type="button" wire:click="answerSupplies(false)" class="{{ $order->supplies_answer === 'nao' ? $btnPrimary : $btnSecondary }}" data-test="usou-nao">Não usou</button>
+                </div>
+            @endif
+            @if ($order->supplies_answer !== null)
+                <p class="text-xs text-gray-500" data-test="usou-resposta">Resposta: <strong>{{ $order->supplies_answer === 'sim' ? 'Sim' : 'Não' }}</strong> · {{ \App\Models\User::query()->find($order->supplies_answered_by)?->short_name }} · {{ $order->supplies_answered_at?->format('d/m H:i') }}</p>
+            @else
+                <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">Sem esta resposta a OS não fica pronta.</p>
+            @endif
+        </section>
+        @if ($order->supplies_answer === 'sim')
+            <livewire:pages::auth.orders.supplies :order="$order" :open="$openSupplies" :key="'miudos-conf-'.$order->id.'-'.$order->final_check_round.'-'.($openSupplies ? 'a' : 'f')" />
+        @endif
     @endif
 
     @if ($order->requires_test_drive)

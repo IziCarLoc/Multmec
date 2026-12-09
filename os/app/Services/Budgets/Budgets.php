@@ -43,7 +43,7 @@ final class Budgets
     /** Itens que ainda não foram para o cliente (os do próximo orçamento ou adendo). */
     public function draftItems(ServiceOrder $order): Collection
     {
-        return $order->items()->with('supplier')->get()->reject(fn (OrderItem $item) => $item->isFrozen())->values();
+        return $order->items()->with('supplier')->get()->reject(fn (OrderItem $item) => $item->isFrozen() || $item->within_supplies_limit)->values();
     }
 
     /** Orçamento ou adendo esperando a resposta do cliente. */
@@ -176,10 +176,42 @@ final class Budgets
             'previsao' => $order->expected_date?->format('Y-m-d'),
             'validade_dias' => (int) (Settings::int('budget_validity_days') ?? 10),
             'observacoes' => $order->budget_notes,
+            'miudos' => $kind === Budget::KIND_BUDGET ? self::suppliesTerms($order) : null,
             'garantia' => $this->warrantyText(),
             'texto_aceite' => Settings::text('approval'),
             'tem_nao_original' => $items->contains(fn (OrderItem $i) => $i->isPart() && ($i->origin?->needsAuthorization() ?? false)),
         ];
+    }
+
+    /**
+     * Miúdos no orçamento: o limite pré-aprovado desta OS (ou o padrão de Ajustes) ou, sem limite, o aviso de
+     * custo adicional "entre X e Y". Nada definido = nada escrito.
+     *
+     * @return array{limite: ?int, aviso_de: ?int, aviso_ate: ?int}|null
+     */
+    public static function suppliesTerms(ServiceOrder $order): ?array
+    {
+        $limit = $order->supplies_limit_cents ?? Settings::int('supplies.limit_cents');
+
+        if ($limit !== null && $limit > 0) {
+            return ['limite' => $limit, 'aviso_de' => null, 'aviso_ate' => null];
+        }
+
+        $from = Settings::int('supplies.notice_min_cents');
+        $to = Settings::int('supplies.notice_max_cents');
+
+        return $from !== null && $to !== null && $to > 0 && $to >= $from ? ['limite' => null, 'aviso_de' => $from, 'aviso_ate' => $to] : null;
+    }
+
+    /** A frase dos miúdos que vai no PDF, no resumo e no link (modelo em Ajustes > Textos). */
+    public static function suppliesText(?array $terms): ?string
+    {
+        return match (true) {
+            $terms === null => null,
+            ($terms['limite'] ?? null) !== null => strtr(Settings::text('supplies_limit'), ['{valor}' => Money::brl($terms['limite'])]),
+            ($terms['aviso_ate'] ?? null) !== null => strtr(Settings::text('supplies_notice'), ['{de}' => Money::brl($terms['aviso_de']), '{ate}' => Money::brl($terms['aviso_ate'])]),
+            default => null,
+        };
     }
 
     public static function hash(array $snapshot): string
@@ -233,7 +265,7 @@ final class Budgets
     /**
      * Condições do orçamento em montagem: previsão de entrega, forma de pagamento e observações.
      *
-     * @param  array{expected_date?: ?string, payment_terms?: ?string, budget_notes?: ?string}  $data
+     * @param  array{expected_date?: ?string, payment_terms?: ?string, budget_notes?: ?string, supplies_limit_cents?: ?int}  $data
      */
     public function updateConditions(ServiceOrder $order, array $data, User $by): ServiceOrder
     {
@@ -254,6 +286,10 @@ final class Budgets
             'payment_terms' => mb_substr(trim((string) ($data['payment_terms'] ?? '')), 0, 200) ?: null,
             'budget_notes' => mb_substr(trim((string) ($data['budget_notes'] ?? '')), 0, 2000) ?: null,
         ]);
+
+        if (array_key_exists('supplies_limit_cents', $data)) {
+            $order->supplies_limit_cents = $data['supplies_limit_cents'] === null || $data['supplies_limit_cents'] === '' ? null : max(0, (int) $data['supplies_limit_cents']);
+        }
 
         if ($order->isDirty()) {
             $changes = collect($order->getDirty())->map(fn ($v, $k) => ['antes' => $order->getOriginal($k) instanceof \DateTimeInterface ? $order->getOriginal($k)->format('Y-m-d') : $order->getOriginal($k), 'depois' => $v])->all();
@@ -358,6 +394,10 @@ final class Budgets
 
         if ($s['tem_nao_original']) {
             $lines[] = 'Há peça não original (paralela ou usada): ela só é aplicada com a sua autorização.';
+        }
+
+        if ($supplies = self::suppliesText($s['miudos'] ?? null)) {
+            $lines[] = $supplies;
         }
 
         return implode("\n", $lines);
@@ -520,7 +560,7 @@ final class Budgets
             $budget->links()->whereNull('revoked_at')->update(['revoked_at' => now()]);
         }
 
-        OrderItem::query()->where('service_order_id', $order->id)->update(['budget_id' => null, 'approval' => null]);
+        OrderItem::query()->where('service_order_id', $order->id)->update(['budget_id' => null, 'approval' => null, 'within_supplies_limit' => false]);
 
         if ($budgets->isNotEmpty()) {
             AuditLog::record($order, 'budget.reopened', null, ['cancelados' => $budgets->pluck('number')->all()]);
@@ -539,6 +579,7 @@ final class Budgets
         $order->budgets()->where('number', '>', $main->number)->where('status', '!=', Budget::STATUS_CANCELLED)->update(['status' => Budget::STATUS_CANCELLED]);
         OrderItem::query()->where('service_order_id', $order->id)->where('budget_id', '!=', $main->id)->whereNotNull('budget_id')->update(['budget_id' => null, 'approval' => null]);
         OrderItem::query()->where('budget_id', $main->id)->update(['approval' => null]);
+        OrderItem::query()->where('service_order_id', $order->id)->where('within_supplies_limit', true)->update(['approval' => null, 'within_supplies_limit' => false]);
         $main->update(['status' => Budget::STATUS_SENT, 'decided_at' => null, 'decided_by' => null, 'decision_method' => null, 'consent_id' => null, 'approved_total_cents' => null, 'refusal_reason' => null]);
     }
 

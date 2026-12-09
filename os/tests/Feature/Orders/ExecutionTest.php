@@ -258,6 +258,8 @@ class ExecutionTest extends TestCase
         }
 
         $check->recordTestDrive($order, ['km_before' => '61.230', 'km_after' => '61.236', 'started_at' => now()->subMinutes(20)->toDateTimeString(), 'ended_at' => now()->toDateTimeString(), 'driver_id' => $this->joao->id, 'route' => 'Av. Liberdade até a rótula e volta'], $this->joao);
+        $this->assertSame(['Responder: usou algo além do que está na OS?'], $this->labels($check->missing($order->fresh(), $this->joao)));
+        $check->answerSupplies($order->fresh(), false, $this->joao);
         $this->assertSame([], $check->missing($order->fresh(), $this->joao));
 
         $order = $this->machine()->move($order->fresh(), Stage::EmConferencia, Stage::ProntaRetirada, $this->joao);

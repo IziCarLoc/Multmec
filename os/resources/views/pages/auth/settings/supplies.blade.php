@@ -4,6 +4,7 @@ use App\Livewire\Concerns\RunsDomainActions;
 use App\Models\SupplyItem;
 use App\Services\Items\Supplies;
 use App\Support\Money;
+use App\Support\Settings;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -25,6 +26,38 @@ new #[Title('Miúdos')] class extends Component
     public string $price = '';
 
     public string $cost = '';
+
+    /** Regras: limite pré-aprovado padrão e a faixa do aviso "entre X e Y" (em reais; vazio = desligado). */
+    public string $limit = '';
+
+    public string $noticeMin = '';
+
+    public string $noticeMax = '';
+
+    public function mount(): void
+    {
+        $show = fn (?int $cents) => $cents === null ? '' : number_format($cents / 100, 2, ',', '.');
+        $this->limit = $show(Settings::int('supplies.limit_cents'));
+        $this->noticeMin = $show(Settings::int('supplies.notice_min_cents'));
+        $this->noticeMax = $show(Settings::int('supplies.notice_max_cents'));
+    }
+
+    public function saveRules(): void
+    {
+        abort_unless(auth()->user()->can('gestor'), 403);
+        [$limit, $min, $max] = [Money::parseBr($this->limit), Money::parseBr($this->noticeMin), Money::parseBr($this->noticeMax)];
+
+        if (($min === null) !== ($max === null) || ($max !== null && $max < $min)) {
+            $this->addError('noticeMax', 'Preencha os dois valores do aviso, o menor primeiro (ou deixe os dois em branco).');
+
+            return;
+        }
+
+        Settings::set('supplies.limit_cents', $limit ?: null);
+        Settings::set('supplies.notice_min_cents', $min);
+        Settings::set('supplies.notice_max_cents', $max);
+        $this->dispatch('toast', message: 'Regras dos miúdos salvas.', type: 'success');
+    }
 
     #[Computed]
     public function items()
@@ -74,6 +107,27 @@ new #[Title('Miúdos')] class extends Component
     <a href="{{ route('settings') }}" wire:navigate class="text-sm text-brand-600 hover:underline"><i class="fas fa-arrow-left"></i> Ajustes</a>
     <h1 class="font-display font-extrabold text-3xl uppercase tracking-wide">Miúdos</h1>
     <p class="text-sm text-gray-600 dark:text-gray-300">É a lista que o mecânico vê em "Usei mais alguma coisa" na execução (sem preço). O preço de venda daqui entra na OS sozinho. Item com "revisar" veio pronto e ainda está sem preço conferido.</p>
+
+    <form wire:submit="saveRules" class="{{ $cardClass }} p-4 space-y-3" data-test="regras-miudos">
+        <h2 class="font-display font-bold text-xl uppercase tracking-wide">Regras no orçamento</h2>
+        <div class="grid gap-3 sm:grid-cols-3">
+            <div>
+                <label class="{{ $labelClass }}" for="limit">Limite pré-aprovado por OS (R$)</label>
+                <input id="limit" type="text" inputmode="decimal" wire:model="limit" placeholder="desligado" class="{{ $inputClass }}" data-test="limite-padrao">
+            </div>
+            <div>
+                <label class="{{ $labelClass }}" for="noticeMin">Aviso: custo adicional de (R$)</label>
+                <input id="noticeMin" type="text" inputmode="decimal" wire:model="noticeMin" placeholder="sem aviso" class="{{ $inputClass }}" data-test="aviso-de">
+            </div>
+            <div>
+                <label class="{{ $labelClass }}" for="noticeMax">até (R$)</label>
+                <input id="noticeMax" type="text" inputmode="decimal" wire:model="noticeMax" placeholder="sem aviso" class="{{ $inputClass }}" data-test="aviso-ate">
+                @error('noticeMax') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+            </div>
+        </div>
+        <p class="text-xs text-gray-500">Com limite: o orçamento leva "Materiais e miúdos até R$ X" e o cliente já aprova junto; o miúdo lançado na execução dentro do limite não pede novo aceite, e acima dele vira adendo. Sem limite e com a faixa preenchida: o orçamento só avisa do custo adicional, e todo miúdo continua pedindo o aceite. As frases ficam em Ajustes &gt; Textos dos termos. Dá para mudar o limite de uma OS na montagem do orçamento.</p>
+        <div class="flex justify-end"><button type="submit" class="{{ $btnPrimary }}" data-test="salvar-regras-miudos"><i class="fas fa-check"></i> Salvar regras</button></div>
+    </form>
 
     <form wire:submit="save" class="{{ $cardClass }} p-4 space-y-3" data-test="form-miudo">
         <h2 class="font-display font-bold text-xl uppercase tracking-wide">{{ $editingId ? 'Editar item' : 'Novo item' }}</h2>

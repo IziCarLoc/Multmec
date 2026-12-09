@@ -251,6 +251,14 @@ final class FinalCheck
             $missing[] = ['label' => 'Há CORRIGIR: use "Corrigir (volta para execução)"', 'tab' => 'conferencia', 'field' => null];
         }
 
+        if ($order->supplies_answer === null) {
+            $missing[] = ['label' => 'Responder: usou algo além do que está na OS?', 'tab' => 'conferencia', 'field' => 'usou-algo'];
+        }
+
+        foreach (app(Budgets::class)->draftItems($order) as $item) {
+            $missing[] = ['label' => 'Item sem aceite do cliente: '.$item->description.' (use "Corrigir" para voltar à execução e enviar o adendo)', 'tab' => 'conferencia', 'field' => 'usou-algo'];
+        }
+
         if ($order->has_wheel_work) {
             $wheels = $order->media()->where('kind', MediaKind::Roda->value)->whereNull('replaced_at')->pluck('position')->all();
 
@@ -268,6 +276,19 @@ final class FinalCheck
         return $missing;
     }
 
+    /**
+     * "Usou algo além do que está na OS?": resposta obrigatória de quem confere, perguntando ao mecânico.
+     * "Sim" abre a lista de miúdos na tela; "Não" fica gravado com o nome e a hora.
+     */
+    public function answerSupplies(ServiceOrder $order, bool $used, User $by): ServiceOrder
+    {
+        $this->assertChecker($order, $by);
+        $order->update(['supplies_answer' => $used ? 'sim' : 'nao', 'supplies_answered_by' => $by->id, 'supplies_answered_at' => now()]);
+        AuditLog::record($order, 'final_check.supplies_answer', null, ['resposta' => $order->supplies_answer, 'rodada' => (int) $order->final_check_round]);
+
+        return $order;
+    }
+
     /** Liberação: grava o aceite de quem conferiu (as respostas, as fotos das rodas e o test drive). */
     public function release(ServiceOrder $order, User $by): Consent
     {
@@ -277,6 +298,7 @@ final class FinalCheck
             'itens' => $this->items($order)->map(fn (OrderChecklistItem $i) => ['secao' => $i->section, 'item' => $i->label, 'resposta' => $i->state])->all(),
             'rodas' => $order->media()->where('kind', MediaKind::Roda->value)->whereNull('replaced_at')->get()->map(fn (Media $m) => ['roda' => $m->position, 'sha256' => $m->original_sha256])->all(),
             'test_drive' => $order->test_drive_ended_at ? ['km_antes' => $order->test_drive_km_before, 'km_depois' => $order->test_drive_km_after, 'motorista' => $order->test_drive_driver_id, 'trajeto' => $order->test_drive_route] : null,
+            'usou_algo_alem' => ['resposta' => $order->supplies_answer, 'por' => $order->supplies_answered_by, 'em' => $order->supplies_answered_at?->toDateTimeString()],
             'torque' => $order->has_wheel_work ? ['nm' => $order->torque_nm, 'torquimetro' => $order->torque_wrench] : null,
         ];
 
@@ -316,7 +338,7 @@ final class FinalCheck
             }
         }
 
-        $order->forceFill(['final_check_round' => (int) $order->final_check_round + 1, 'final_check_template' => null, 'final_checker_id' => null])->save();
+        $order->forceFill(['final_check_round' => (int) $order->final_check_round + 1, 'final_check_template' => null, 'final_checker_id' => null, 'supplies_answer' => null, 'supplies_answered_by' => null, 'supplies_answered_at' => null])->save();
     }
 
     private function assertChecker(ServiceOrder $order, User $by): void

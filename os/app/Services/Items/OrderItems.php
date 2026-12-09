@@ -78,6 +78,10 @@ final class OrderItems
             $changes = collect($item->getDirty())->map(fn ($v, $k) => ['antes' => $item->getOriginal($k) instanceof PartOrigin ? $item->getOriginal($k)->value : $item->getOriginal($k), 'depois' => $v instanceof PartOrigin ? $v->value : $v])->all();
             $item->save();
             AuditLog::record($order, 'item.updated', null, ['item' => $item->id] + $changes);
+
+            if ($item->is_supply) {
+                app(Supplies::class)->rebalance($order);
+            }
         }
 
         return $item;
@@ -90,7 +94,12 @@ final class OrderItems
         $this->assertCanEdit($order, $by);
 
         AuditLog::record($order, 'item.removed', null, ['item' => $item->id, 'descricao' => $item->description]);
+        $supply = $item->is_supply;
         $item->delete();
+
+        if ($supply) {
+            app(Supplies::class)->rebalance($order);
+        }
     }
 
     /**
