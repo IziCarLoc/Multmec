@@ -426,7 +426,13 @@ new class extends Component
                     <div class="sm:col-span-3 text-right">
                         <p class="font-semibold">{{ $line !== null ? $money($line) : '—' }}</p>
                         @if ($showMargin && $pctMargin($line, $cost) !== null)
-                            <p class="text-xs text-gray-500" data-test="margem-{{ $item->id }}">margem {{ $pctMargin($line, $cost) }}%</p>
+                            @if (! $cost)
+                                <p class="text-xs font-semibold text-amber-700 dark:text-amber-300" data-test="margem-{{ $item->id }}">sem custo informado</p>
+                            @elseif ($line < $cost)
+                                <p class="text-xs font-bold text-red-600" data-test="margem-{{ $item->id }}"><i class="fas fa-triangle-exclamation"></i> abaixo do custo (margem {{ $pctMargin($line, $cost) }}%)</p>
+                            @else
+                                <p class="text-xs text-gray-500" data-test="margem-{{ $item->id }}">margem {{ $pctMargin($line, $cost) }}%</p>
+                            @endif
                         @endif
                     </div>
                 </div>

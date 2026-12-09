@@ -156,10 +156,15 @@
             drawing: false,
             dirty: false,
             ctx: null,
-            init() {
+            init() { this.fit() },
+            // O quadro pode nascer escondido ou ser redesenhado pela tela (volta a 300x150 e o traço sai deslocado):
+            // antes de cada traço confere se o tamanho interno bate com o da tela e acerta.
+            fit() {
                 const canvas = this.$refs.canvas
                 const ratio = window.devicePixelRatio || 1
                 const rect = canvas.getBoundingClientRect()
+                if (! rect.width || (this.ctx && canvas.width === Math.round(rect.width * ratio) && canvas.height === Math.round(rect.height * ratio))) return
+                this.dirty = false
                 canvas.width = Math.round(rect.width * ratio)
                 canvas.height = Math.round(rect.height * ratio)
                 this.ctx = canvas.getContext('2d')
@@ -174,6 +179,7 @@
                 return { x: event.clientX - rect.left, y: event.clientY - rect.top }
             },
             start(event) {
+                this.fit()
                 this.drawing = true
                 const p = this.pos(event)
                 this.ctx.beginPath()

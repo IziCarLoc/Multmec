@@ -66,6 +66,9 @@ new class extends Component
         $this->order = $order;
         $this->fillFromOrder();
 
+        // Endereço com nome de aba parecido (o que as pessoas digitam) cai na aba certa.
+        $this->tab = ['diagnostico' => 'problema', 'pecas' => 'itens', 'servicos' => 'itens', 'historico' => 'resumo'][$this->tab] ?? $this->tab;
+
         // A tela já abre na aba da etapa: vistoria; para o atendimento, cotação ou orçamento.
         if (! request()->has('aba')) {
             $this->tab = match (true) {

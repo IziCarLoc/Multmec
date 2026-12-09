@@ -93,7 +93,7 @@ final class StageGate
 
             case Stage::AguardandoPecas:
                 if ($order->stage === Stage::Aprovada) {
-                    $need($this->execution->partsPending($order), 'Nenhuma peça aprovada esperando chegar', 'execucao', null);
+                    $need($this->execution->partsPending($order), 'Só se usa quando há peça aprovada que ainda não chegou', 'execucao', null);
                 }
                 break;
 

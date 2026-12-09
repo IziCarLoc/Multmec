@@ -231,7 +231,7 @@ new class extends Component
 
     @if ($editing)
         <x-modal close="close" form="save" size="lg" scroll data-test="janela-item">
-            <h2 class="font-display font-bold text-xl uppercase">{{ $itemId ? 'Editar' : 'Nova' }} {{ $kind === 'peca' ? 'peça' : 'serviço' }}</h2>
+            <h2 class="font-display font-bold text-xl uppercase">{{ $itemId ? 'Editar' : ($kind === 'peca' ? 'Nova' : 'Novo') }} {{ $kind === 'peca' ? 'peça' : 'serviço' }}</h2>
             <div>
                 <label class="{{ $labelClass }}" for="description">Descrição</label>
                 <input id="description" type="text" wire:model="form.description" maxlength="200" @if ($kind === 'servico') list="servicos-frequentes" @endif autocomplete="off"
@@ -243,8 +243,8 @@ new class extends Component
                         @endforeach
                     </datalist>
                 @endif
-                @error('form.description') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
+            @error('form.description') <p class="rounded-lg bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-200" data-test="item-erro"><i class="fas fa-triangle-exclamation"></i> {{ $message }}</p> @enderror
             <div class="grid gap-3 grid-cols-2">
                 <div>
                     <label class="{{ $labelClass }}" for="quantity">Quantidade</label>
@@ -252,7 +252,7 @@ new class extends Component
                 </div>
                 @if ($kind === 'servico')
                     <div>
-                        <label class="{{ $labelClass }}" for="hours">Horas estimadas</label>
+                        <label class="{{ $labelClass }}" for="hours">Horas estimadas <span class="font-normal normal-case text-gray-500">(precisa para o orçamento)</span></label>
                         <input id="hours" type="text" inputmode="decimal" wire:model="form.hours" placeholder="Ex.: 1,5" class="{{ $inputClass }}" data-test="item-horas">
                     </div>
                 @endif

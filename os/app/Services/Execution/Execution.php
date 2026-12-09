@@ -192,6 +192,12 @@ final class Execution
         }
 
         foreach ($this->budgets->draftItems($order) as $item) {
+            // Insumo ainda sem preço não segura o mecânico: o atendimento põe o preço depois e, se ficar sem
+            // decisão, aparece no quadro "Comprado e não cobrado" da entrega, que não deixa entregar.
+            if ($item->is_supply && ($item->needs_pricing || $item->price_cents === null)) {
+                continue;
+            }
+
             $missing[] = ['label' => 'Item novo sem adendo enviado: '.$item->description, 'tab' => 'orcamento', 'field' => 'montagem'];
         }
 

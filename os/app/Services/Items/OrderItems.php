@@ -183,7 +183,7 @@ final class OrderItems
         $number = (float) str_replace(',', '.', (string) $value);
 
         if ($number < $min || $number > $max) {
-            throw new DomainException($label.' fora do normal.');
+            throw new DomainException($label.' fora do normal: informe um número de '.str_replace('.', ',', (string) $min).' a '.(int) $max.'.');
         }
 
         return round($number, 2);

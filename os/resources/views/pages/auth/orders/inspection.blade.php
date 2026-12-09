@@ -429,7 +429,7 @@ new class extends Component
         <div class="{{ $cardClass }} p-4 text-sm text-gray-600 dark:text-gray-300">A vistoria começa quando o atendimento toca em <strong>Iniciar vistoria</strong>.</div>
     @else
         @if ($order->stage !== Stage::EmVistoria)
-            <p class="text-sm text-gray-500"><i class="fas fa-lock"></i> Vistoria de entrada registrada. Para corrigir, o gestor volta a OS para "Em vistoria".</p>
+            <p class="text-sm text-gray-500"><i class="fas fa-lock"></i> {{ $order->stage === Stage::Cancelada ? 'OS cancelada: a vistoria fica só para consulta.' : 'Vistoria de entrada registrada. Para corrigir, o gestor volta a OS para "Em vistoria".' }}</p>
         @endif
 
         {{-- PARTE A --}}
@@ -772,7 +772,6 @@ new class extends Component
                 <div>
                     <label class="{{ $labelClass }}" for="signerName">Nome de quem assina</label>
                     <input id="signerName" type="text" wire:model="signerName" maxlength="120" class="{{ $inputClass }}" data-test="nome-assinante">
-                    @error('signerName') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
                 <div>
                     <label class="{{ $labelClass }}" for="signerDocument">CPF (opcional na entrada)</label>
@@ -784,6 +783,7 @@ new class extends Component
                         x-on:pointerup.prevent="end()" x-on:pointerleave="end()" x-on:pointercancel="end()"></canvas>
                     <span x-show="! dirty" class="absolute inset-x-0 bottom-3 text-center text-xs text-gray-400 pointer-events-none">Assine com o dedo</span>
                 </div>
+                @error('signerName') <p class="rounded-lg bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-200" data-test="erro-assinatura"><i class="fas fa-triangle-exclamation"></i> {{ $message }}</p> @enderror
                 <div class="flex flex-wrap justify-end gap-2">
                     <button type="button" x-on:click="clear()" class="{{ $btnSecondary }}"><i class="fas fa-eraser"></i> Limpar</button>
                     <button type="button" wire:click="$set('signing', false)" class="{{ $btnSecondary }}">Cancelar</button>

@@ -759,7 +759,11 @@ final class Budgets
                 throw new DomainException('Escreva o nome de quem '.($approve ? 'aprovou' : 'recusou').'.');
             }
 
-            if ($approve && ($digits === '' || ! Document::isValid($digits))) {
+            if ($approve && $digits !== '' && ! Document::isValid($digits)) {
+                throw new DomainException('CPF ou CNPJ inválido. Confira os números digitados.');
+            }
+
+            if ($approve && $digits === '') {
                 throw new DomainException('CPF ou CNPJ de quem aprovou (vale como identificação do aceite).');
             }
 

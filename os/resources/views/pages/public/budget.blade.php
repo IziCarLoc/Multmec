@@ -247,7 +247,6 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
                     <div>
                         <label class="{{ $labelClass }}" for="signerName">Seu nome</label>
                         <input id="signerName" type="text" wire:model="signerName" maxlength="120" autocomplete="name" class="{{ $inputClass }}" data-test="nome">
-                        @error('signerName') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
                     <div>
                         <label class="{{ $labelClass }}" for="signerDocument">CPF ou CNPJ{{ $refusing ? ' (opcional)' : '' }}</label>
@@ -261,6 +260,7 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
                         <textarea id="reason" wire:model="reason" rows="2" class="{{ $inputClass }}" data-test="motivo"></textarea>
                         @error('reason') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                     </div>
+                    @error('signerName') <p class="rounded-lg bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-200" data-test="erro-resposta"><i class="fas fa-triangle-exclamation"></i> {{ $message }}</p> @enderror
                     <div class="flex flex-wrap justify-end gap-2">
                         <button type="button" wire:click="$set('refusing', false)" class="{{ $btnSecondary }}">Voltar</button>
                         <button type="button" wire:click="refuse" class="{{ $btnPrimary }} bg-red-600 hover:bg-red-700" data-test="confirmar-recusa">Confirmar: não vou fazer</button>
@@ -300,7 +300,7 @@ new #[Layout('layouts.guest')] #[Title('Orçamento')] class extends Component
                         @endif
                         <p class="text-xs text-gray-500">Ficam registrados o seu nome, o documento, a assinatura, a hora e o aparelho. Para fazer só uma parte, fale com a oficina.</p>
                         <p x-show="warn" x-cloak x-text="warn" class="text-sm text-red-600"></p>
-                        @error('signerName') <p class="text-sm text-red-600" x-show="! warn">{{ $message }}</p> @enderror
+                        @error('signerName') <p class="rounded-lg bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-200" x-show="! warn" data-test="erro-resposta"><i class="fas fa-triangle-exclamation"></i> {{ $message }}</p> @enderror
                         <div class="flex flex-wrap justify-end gap-2" x-data="{ sending: false }">
                             <button type="button" wire:click="$set('refusing', true)" class="{{ $btnSecondary }}" data-test="recusar">Não vou fazer</button>
                             <button type="button" class="{{ $btnPrimary }}" data-test="aprovar" :disabled="sending"

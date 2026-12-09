@@ -10,6 +10,7 @@ use App\Models\SupplyItem;
 use App\Models\User;
 use App\Services\Budgets\Budgets;
 use App\Services\Delivery\Delivery;
+use App\Services\Delivery\Uncharged;
 use App\Services\Execution\FinalCheck;
 use App\Services\Execution\WorkLog;
 use App\Services\Items\OrderItems;
@@ -143,6 +144,17 @@ class SuppliesLimitTest extends TestCase
         $this->assertNull($over->approval);
         $this->assertContains('Item novo sem adendo enviado: Óleo de teste 5W30', $this->labels(app(StageGate::class)->missing($order->fresh(), Stage::EmConferencia)));
         $this->assertSame(9000, $this->supplies()->used($order));
+    }
+
+    public function test_insumo_sem_preco_nao_trava_concluir_o_servico_e_fica_para_a_entrega(): void
+    {
+        $order = $this->inExecution(10000);
+        $this->supplies()->use($order, SupplyItem::create(['description' => 'Abraçadeira sem preço']), 2, $this->robson);
+
+        $labels = $this->labels(app(StageGate::class)->missing($order->fresh(), Stage::EmConferencia));
+
+        $this->assertNotContains('Item novo sem adendo enviado: Abraçadeira sem preço', $labels);
+        $this->assertNotEmpty(app(Uncharged::class)->lines($order->fresh()));
     }
 
     public function test_sem_limite_todo_miudo_pede_adendo(): void
