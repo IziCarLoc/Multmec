@@ -105,7 +105,7 @@ class UnchargedTest extends TestCase
         $this->assertFalse($this->uncharged()->lines($order)->sole()['pending']);
 
         app(Delivery::class)->deliver($order, $this->deliverData(), $this->giovana, null, null);
-        $this->assertSame(45000, Receivable::query()->where('service_order_id', $order->id)->sum('total_cents'));
+        $this->assertSame(45000, (int) Receivable::query()->where('service_order_id', $order->id)->sum('total_cents'));
     }
 
     public function test_cobrar_poe_a_compra_na_conta_com_o_custo_da_nota(): void
