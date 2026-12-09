@@ -65,7 +65,7 @@ new #[Title('Clientes e veículos')] class extends Component
         $this->tab = 'clientes';
         $this->editing = 'new-customer';
         $this->editId = null;
-        $this->form = ['name' => '', 'whatsapp' => '', 'document' => '', 'email' => '', 'address' => '', 'notes' => '', 'plate' => '', 'brand_model' => '', 'year' => '', 'color' => ''];
+        $this->form = ['name' => '', 'whatsapp' => '', 'document' => '', 'email' => '', 'birth_date' => '', 'address' => '', 'notes' => '', 'plate' => '', 'brand_model' => '', 'year' => '', 'color' => ''];
     }
 
     public function deleteCustomer(CustomerDirectory $directory): void
@@ -112,6 +112,7 @@ new #[Title('Clientes e veículos')] class extends Component
             'phone2' => Phone::format($customer->phone2),
             'document' => $customer->documentFormatted(),
             'email' => (string) $customer->email,
+            'birth_date' => (string) $customer->birth_date?->toDateString(),
             'address' => (string) $customer->address,
             'notes' => (string) $customer->notes,
             // Crédito a prazo: só o gestor muda (Finance\Credit::updateTerms).
@@ -163,8 +164,9 @@ new #[Title('Clientes e veículos')] class extends Component
                 'form.whatsapp' => ['nullable', $phone],
                 'form.phone2' => ['nullable', $phone],
                 'form.email' => 'nullable|email|max:120',
+                'form.birth_date' => 'nullable|date|before_or_equal:today|after:1900-01-01',
                 'form.document' => ['nullable', fn ($attr, $value, $fail) => filled($value) && ! Document::isValid($value) ? $fail('CPF ou CNPJ inválido.') : null],
-            ], ['form.name.required' => 'Informe o nome.', 'form.email.email' => 'Esse e-mail não parece certo.']);
+            ], ['form.name.required' => 'Informe o nome.', 'form.email.email' => 'Esse e-mail não parece certo.', 'form.birth_date.date' => 'Data de aniversário inválida.', 'form.birth_date.before_or_equal' => 'Data de aniversário inválida.', 'form.birth_date.after' => 'Data de aniversário inválida.']);
 
             $customer = Customer::findOrFail($this->editId);
             $terms = ['kind' => $this->form['credit_kind'] ?? $customer->credit_kind->value, 'days' => $this->form['credit_days'] ?? $customer->credit_days, 'limit' => (string) ($this->form['credit_limit'] ?? '')];
@@ -179,6 +181,7 @@ new #[Title('Clientes e veículos')] class extends Component
                 'phone2' => Phone::digits($this->form['phone2'] ?? '') ?: null,
                 'document' => Document::clean($this->form['document'] ?? '') ?: null,
                 'email' => trim((string) ($this->form['email'] ?? '')) ?: null,
+                'birth_date' => ($this->form['birth_date'] ?? '') ?: null,
                 'address' => mb_substr(trim((string) ($this->form['address'] ?? '')), 0, 255) ?: null,
                 'notes' => trim((string) ($this->form['notes'] ?? '')) ?: null,
             ]);
@@ -274,6 +277,7 @@ new #[Title('Clientes e veículos')] class extends Component
                 <div><label class="{{ $labelClass }}">Outro telefone</label><input type="tel" wire:model="form.phone2" class="{{ $inputClass }}">@error('form.phone2') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror</div>
                 <div><label class="{{ $labelClass }}">CPF ou CNPJ</label><x-document-input model="form.document" />@error('form.document') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror</div>
                 <div><label class="{{ $labelClass }}">E-mail</label><input type="email" wire:model="form.email" class="{{ $inputClass }}">@error('form.email') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror</div>
+                <div><label class="{{ $labelClass }}" for="birth_date">Aniversário (ou fundação da empresa)</label><input id="birth_date" type="date" wire:model="form.birth_date" max="{{ now()->toDateString() }}" class="{{ $inputClass }}" data-test="aniversario">@error('form.birth_date') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror</div>
                 <div class="sm:col-span-2"><label class="{{ $labelClass }}">Endereço</label><input type="text" wire:model="form.address" maxlength="255" placeholder="Rua, número, bairro…" class="{{ $inputClass }}" data-test="cliente-endereco"></div>
                 <div class="sm:col-span-2"><label class="{{ $labelClass }}">Observações</label><textarea wire:model="form.notes" rows="2" class="{{ $inputClass }}"></textarea></div>
                 <fieldset class="sm:col-span-2 rounded-lg border border-gray-200 dark:border-gray-700 p-3 space-y-3" data-test="cliente-credito">
@@ -323,6 +327,7 @@ new #[Title('Clientes e veículos')] class extends Component
                 <div class="sm:col-span-2"><label class="{{ $labelClass }}" for="n-nome">Nome</label><input id="n-nome" type="text" wire:model="form.name" maxlength="120" class="{{ $inputClass }}" data-test="novo-nome"></div>
                 <div><label class="{{ $labelClass }}" for="n-whats">WhatsApp</label><input id="n-whats" type="tel" wire:model="form.whatsapp" placeholder="(55) 99999-9999" class="{{ $inputClass }}" data-test="novo-whatsapp"></div>
                 <div><label class="{{ $labelClass }}">CPF ou CNPJ</label><x-document-input model="form.document" /></div>
+                <div><label class="{{ $labelClass }}" for="n-aniversario">Aniversário (ou fundação da empresa)</label><input id="n-aniversario" type="date" wire:model="form.birth_date" max="{{ now()->toDateString() }}" class="{{ $inputClass }}" data-test="novo-aniversario"></div>
                 <div class="sm:col-span-2"><label class="{{ $labelClass }}" for="n-end">Endereço</label><input id="n-end" type="text" wire:model="form.address" maxlength="255" placeholder="Rua, número, bairro…" class="{{ $inputClass }}"></div>
                 <fieldset class="sm:col-span-2 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
                     <legend class="px-1 text-sm font-semibold">Carro (opcional)</legend>

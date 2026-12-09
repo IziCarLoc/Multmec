@@ -24,6 +24,7 @@ class Customer extends Model
         'phone2',
         'document',
         'email',
+        'birth_date',
         'address',
         'is_izi_fleet',
         'notes',
@@ -45,6 +46,7 @@ class Customer extends Model
     {
         return [
             'is_izi_fleet' => 'boolean',
+            'birth_date' => DateOnly::class,
             'credit_kind' => CreditKind::class,
             'credit_days' => 'integer',
             'credit_limit_cents' => 'integer',

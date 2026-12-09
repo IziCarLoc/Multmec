@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Vehicle;
 use App\Support\Document;
 use App\Support\Phone;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -75,12 +76,15 @@ final class CustomerDirectory
             throw new DomainException('A placa '.$vehicle->plateFormatted().' é da frota Izi: o cliente dela é a Izi Car.');
         }
 
-        return DB::transaction(function () use ($data, $text, $name, $whatsapp, $document, $plate, $vehicle) {
+        $birth = self::birthDate($data['birth_date'] ?? null);
+
+        return DB::transaction(function () use ($data, $text, $name, $whatsapp, $document, $plate, $vehicle, $birth) {
             $customer = Customer::create([
                 'name' => $name,
                 'whatsapp' => $whatsapp ?: null,
                 'document' => $document ?: null,
                 'email' => $text('email', 120) ?: null,
+                'birth_date' => $birth,
                 'address' => $text('address', 255) ?: null,
                 'notes' => trim((string) ($data['notes'] ?? '')) ?: null,
             ]);
@@ -131,5 +135,25 @@ final class CustomerDirectory
             AuditLog::record($customer, 'customer.deleted', $customer->name);
             $customer->delete();
         });
+    }
+
+    /** Data de aniversário digitada (AAAA-MM-DD): vazia = nula; no futuro ou absurda = erro. */
+    public static function birthDate(mixed $value): ?string
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return null;
+        }
+
+        try {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', trim((string) $value));
+        } catch (\Throwable) {
+            $date = null;
+        }
+
+        if (! $date || $date->isFuture() || $date->year < 1900) {
+            throw new DomainException('Data de aniversário inválida.');
+        }
+
+        return $date->toDateString();
     }
 }

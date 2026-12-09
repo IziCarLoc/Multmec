@@ -60,6 +60,16 @@ class RegistryEditingTest extends TestCase
         $directory->register(['name' => 'Fulano', 'plate' => 'IZI1A23']);
     }
 
+    public function test_cliente_guarda_a_data_de_aniversario_e_recusa_data_no_futuro(): void
+    {
+        $customer = app(CustomerDirectory::class)->register(['name' => 'Cliente Aniversariante', 'whatsapp' => '55991112233', 'birth_date' => '1985-03-20']);
+
+        $this->assertSame('1985-03-20', $customer->fresh()->birth_date->toDateString());
+
+        $this->expectException(DomainException::class);
+        app(CustomerDirectory::class)->register(['name' => 'Cliente do Futuro', 'whatsapp' => '55991112244', 'birth_date' => now()->addYear()->toDateString()]);
+    }
+
     public function test_exclui_so_cliente_sem_os_nem_lancamento_e_o_carro_fica(): void
     {
         $directory = app(CustomerDirectory::class);
