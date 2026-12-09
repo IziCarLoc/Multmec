@@ -9,6 +9,8 @@ use App\Models\AuditLog;
 use App\Models\Budget;
 use App\Models\Media;
 use App\Models\OrderItem;
+use App\Models\PurchaseAllocation;
+use App\Models\PurchaseInvoice;
 use App\Models\ServiceOrder;
 use App\Models\SupplyItem;
 use App\Models\User;
@@ -222,6 +224,30 @@ final class Supplies
         self::seedDefaults();
 
         return SupplyItem::query()->orderByDesc('active')->orderBy('description')->get();
+    }
+
+    /**
+     * Saldo de cada item do catálogo: entra pela compra com destino "estoque" apontada para o item, sai pelo
+     * lançamento na OS (o que não foi usado e OS cancelada não contam). Sem inventário: saldo negativo é
+     * permitido e indica compra que não foi lançada. Só traz item com algum movimento.
+     *
+     * @return array<int, float> id do item => saldo
+     */
+    public function stock(): array
+    {
+        $in = PurchaseAllocation::query()->where('destination', 'estoque')->whereNotNull('supply_item_id')
+            ->whereHas('item.invoice', fn ($q) => $q->where('status', PurchaseInvoice::ACTIVE))
+            ->get(['supply_item_id', 'quantity'])->groupBy('supply_item_id')->map(fn ($rows) => (float) $rows->sum('quantity'));
+        $out = OrderItem::query()->whereNotNull('supply_item_id')->where('not_used', false)
+            ->whereHas('serviceOrder', fn ($q) => $q->where('stage', '!=', Stage::Cancelada->value))
+            ->get(['supply_item_id', 'quantity'])->groupBy('supply_item_id')->map(fn ($rows) => (float) $rows->sum(fn ($r) => (float) $r->quantity));
+        $stock = [];
+
+        foreach ($in->keys()->merge($out->keys())->unique() as $id) {
+            $stock[(int) $id] = round(($in[$id] ?? 0.0) - ($out[$id] ?? 0.0), 2);
+        }
+
+        return $stock;
     }
 
     /** @param array{description?: mixed, unit?: mixed, price_cents?: ?int, cost_cents?: ?int} $data */

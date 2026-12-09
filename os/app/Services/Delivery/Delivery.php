@@ -23,6 +23,7 @@ use App\Services\Orders\StageMachine;
 use App\Support\Document;
 use App\Support\Money;
 use App\Support\Settings;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -283,7 +284,7 @@ final class Delivery
     }
 
     /** Nota fiscal (emitida no sistema fiscal): situação e números. Pode ser lançada depois da entrega. */
-    public function updateInvoice(ServiceOrder $order, string $status, ?string $serviceNumber, ?string $partsNumber, User $by): ServiceOrder
+    public function updateInvoice(ServiceOrder $order, string $status, ?string $serviceNumber, ?string $partsNumber, User $by, array $extra = []): ServiceOrder
     {
         $this->assertAtendimento($by);
 
@@ -296,6 +297,11 @@ final class Delivery
             'invoice_service_number' => mb_substr(trim((string) $serviceNumber), 0, 30) ?: null,
             'invoice_parts_number' => mb_substr(trim((string) $partsNumber), 0, 30) ?: null,
             'invoice_updated_at' => now(),
+            // Data e valor de cada nota (opcionais): fecham a corrente compra → OS → recebimento → nota emitida.
+            'invoice_service_date' => filled($extra['service_date'] ?? null) ? CarbonImmutable::parse((string) $extra['service_date'])->toDateString() : null,
+            'invoice_service_cents' => filled($extra['service_cents'] ?? null) ? max(0, (int) $extra['service_cents']) : null,
+            'invoice_parts_date' => filled($extra['parts_date'] ?? null) ? CarbonImmutable::parse((string) $extra['parts_date'])->toDateString() : null,
+            'invoice_parts_cents' => filled($extra['parts_cents'] ?? null) ? max(0, (int) $extra['parts_cents']) : null,
         ]);
         AuditLog::record($order, 'invoice.updated', null, ['situacao' => $status]);
 

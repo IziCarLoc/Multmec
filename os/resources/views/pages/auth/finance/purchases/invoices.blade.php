@@ -330,7 +330,7 @@ new #[Title('Notas de compra')] class extends Component
     public function startAllocate(int $itemId): void
     {
         $this->allocItemId = $itemId;
-        $this->alloc = ['destination' => 'os', 'order_search' => '', 'service_order_id' => '', 'os_item_id' => '', 'quantity' => '', 'group_company_id' => '', 'notes' => ''];
+        $this->alloc = ['destination' => 'os', 'order_search' => '', 'service_order_id' => '', 'os_item_id' => '', 'quantity' => '', 'group_company_id' => '', 'supply_item_id' => '', 'notes' => ''];
         $this->resetErrorBag();
         unset($this->orderOptions, $this->orderParts);
     }
@@ -749,6 +749,14 @@ new #[Title('Notas de compra')] class extends Component
                                                 </select>
                                                 <p class="text-xs text-gray-500">Com a peça escolhida, o custo dela na OS vem da nota (se não foi digitado e a OS ainda não foi entregue).</p>
                                             @endif
+                                        @elseif (($alloc['destination'] ?? '') === 'estoque')
+                                            <select wire:model="alloc.supply_item_id" class="{{ $inputClass }}" data-test="destino-insumo">
+                                                <option value="">Item do catálogo de insumos (opcional)…</option>
+                                                @foreach (\App\Models\SupplyItem::query()->where('active', true)->orderBy('description')->get(['id', 'description', 'unit']) as $supply)
+                                                    <option value="{{ $supply->id }}">{{ $supply->description }} ({{ $supply->unit }})</option>
+                                                @endforeach
+                                            </select>
+                                            <p class="text-xs text-gray-500">Escolhendo o item, a quantidade entra no saldo dele (Ajustes > Insumos). A quantidade da nota precisa estar na mesma unidade do catálogo.</p>
                                         @elseif (($alloc['destination'] ?? '') === 'outra_empresa')
                                             <select wire:model="alloc.group_company_id" class="{{ $inputClass }}">
                                                 <option value="">Empresa do grupo…</option>

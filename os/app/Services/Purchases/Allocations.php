@@ -11,6 +11,7 @@ use App\Models\PurchaseAllocation;
 use App\Models\PurchaseInvoice;
 use App\Models\PurchaseInvoiceItem;
 use App\Models\ServiceOrder;
+use App\Models\SupplyItem;
 use App\Models\User;
 use App\Support\LicensePlate;
 use Carbon\CarbonImmutable;
@@ -114,14 +115,21 @@ final class Allocations
                 ?? throw new DomainException('Escolha a empresa do grupo que ficou com a peça (cadastre em Compras > Grupo).');
         }
 
+        // Estoque: pode dizer qual item do catálogo de insumos a compra repõe (entra no saldo do item).
+        $supply = null;
+
+        if ($destination === 'estoque' && filled($data['supply_item_id'] ?? null)) {
+            $supply = SupplyItem::query()->find((int) $data['supply_item_id']) ?? throw new DomainException('Escolha um item do catálogo de insumos.');
+        }
+
         $cost = $quantity >= $remaining['quantity'] - self::EPSILON
             ? $remaining['cost_cents']
             : (int) round($item->cost_cents * $quantity / max($item->quantity, self::EPSILON));
 
-        $allocation = DB::transaction(function () use ($item, $invoice, $destination, $order, $orderItem, $company, $quantity, $cost, $data, $by) {
+        $allocation = DB::transaction(function () use ($item, $invoice, $destination, $order, $orderItem, $company, $supply, $quantity, $cost, $data, $by) {
             $allocation = PurchaseAllocation::create([
                 'purchase_invoice_item_id' => $item->id, 'destination' => $destination, 'service_order_id' => $order?->id, 'os_item_id' => $orderItem?->id,
-                'group_company_id' => $company?->id, 'quantity' => $quantity, 'cost_cents' => $cost,
+                'group_company_id' => $company?->id, 'supply_item_id' => $supply?->id, 'quantity' => $quantity, 'cost_cents' => $cost,
                 'notes' => mb_substr(trim((string) ($data['notes'] ?? '')), 0, 200) ?: null, 'created_by' => $by->id,
             ]);
             AuditLog::record($invoice, 'purchase.part_allocated', null, ['item' => $item->id, 'destino' => $destination, 'os' => $order?->number, 'quantidade' => $quantity, 'custo' => $cost]);

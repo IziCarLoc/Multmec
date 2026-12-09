@@ -12,6 +12,7 @@ use App\Models\PublicLink;
 use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Services\Inspections\SignatureImage;
+use App\Services\Items\MaterialsFee;
 use App\Services\Orders\StageMachine;
 use App\Services\Quotes\Quotations;
 use App\Support\Document;
@@ -298,11 +299,17 @@ final class Budgets
             $order->supplies_limit_cents = $data['supplies_limit_cents'] === null || $data['supplies_limit_cents'] === '' ? null : max(0, (int) $data['supplies_limit_cents']);
         }
 
+        if (array_key_exists('materials_fee_override_cents', $data)) {
+            $order->materials_fee_override_cents = $data['materials_fee_override_cents'] === null || $data['materials_fee_override_cents'] === '' ? null : max(0, (int) $data['materials_fee_override_cents']);
+        }
+
         if ($order->isDirty()) {
             $changes = collect($order->getDirty())->map(fn ($v, $k) => ['antes' => $order->getOriginal($k) instanceof \DateTimeInterface ? $order->getOriginal($k)->format('Y-m-d') : $order->getOriginal($k), 'depois' => $v])->all();
             $order->save();
             AuditLog::record($order, 'budget.conditions', null, $changes);
         }
+
+        app(MaterialsFee::class)->sync($order);
 
         return $order;
     }

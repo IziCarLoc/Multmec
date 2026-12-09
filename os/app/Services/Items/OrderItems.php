@@ -53,6 +53,7 @@ final class OrderItems
             ]);
 
             AuditLog::record($order, 'item.added', null, ['item' => $item->id, 'tipo' => $kind, 'descricao' => $item->description]);
+            app(MaterialsFee::class)->sync($order);
 
             return $item;
         });
@@ -64,6 +65,7 @@ final class OrderItems
     public function update(OrderItem $item, array $data, User $by): OrderItem
     {
         $order = $item->serviceOrder;
+        $this->assertNotMaterialsFee($item);
         $this->assertNotFrozen($item);
         $this->assertCanEdit($order, $by);
 
@@ -82,6 +84,8 @@ final class OrderItems
             if ($item->is_supply) {
                 app(Supplies::class)->rebalance($order);
             }
+
+            app(MaterialsFee::class)->sync($order);
         }
 
         return $item;
@@ -90,6 +94,7 @@ final class OrderItems
     public function remove(OrderItem $item, User $by): void
     {
         $order = $item->serviceOrder;
+        $this->assertNotMaterialsFee($item);
         $this->assertNotFrozen($item);
         $this->assertCanEdit($order, $by);
 
@@ -100,6 +105,8 @@ final class OrderItems
         if ($supply) {
             app(Supplies::class)->rebalance($order);
         }
+
+        app(MaterialsFee::class)->sync($order);
     }
 
     /**
@@ -223,6 +230,14 @@ final class OrderItems
             : [Stage::EmVistoria, Stage::EmDiagnostico];
 
         return [...$base, ...Budgets::ADDENDUM_STAGES];
+    }
+
+    /** A linha "Materiais de oficina" segue a regra de Ajustes; o valor desta OS muda nas condições do orçamento. */
+    private function assertNotMaterialsFee(OrderItem $item): void
+    {
+        if ($item->is_materials_fee) {
+            throw new DomainException('A linha de materiais entra sozinha. Para mudar o valor ou zerar nesta OS, use "Materiais de oficina" nas condições do orçamento.');
+        }
     }
 
     private function assertNotFrozen(OrderItem $item): void

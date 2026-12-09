@@ -66,6 +66,9 @@ new class extends Component
 
     public string $invoiceParts = '';
 
+    /** Data e valor (em reais) de cada nota emitida. */
+    public array $invoiceExtra = ['service_date' => '', 'service_value' => '', 'parts_date' => '', 'parts_value' => ''];
+
     public function mount(ServiceOrder $order): void
     {
         abort_unless(auth()->user()->can('atendimento'), 403);
@@ -85,6 +88,11 @@ new class extends Component
         $this->invoiceStatus = (string) $order->invoice_status ?: 'pendente';
         $this->invoiceService = (string) $order->invoice_service_number;
         $this->invoiceParts = (string) $order->invoice_parts_number;
+        $brl = fn (?int $cents) => $cents === null ? '' : number_format($cents / 100, 2, ',', '.');
+        $this->invoiceExtra = [
+            'service_date' => (string) $order->invoice_service_date?->toDateString(), 'service_value' => $brl($order->invoice_service_cents),
+            'parts_date' => (string) $order->invoice_parts_date?->toDateString(), 'parts_value' => $brl($order->invoice_parts_cents),
+        ];
     }
 
     private function changed(): void
@@ -220,7 +228,10 @@ new class extends Component
 
     public function saveInvoice(Delivery $delivery): void
     {
-        if ($this->attempt(fn () => $delivery->updateInvoice($this->order, $this->invoiceStatus, $this->invoiceService, $this->invoiceParts, auth()->user()))) {
+        if ($this->attempt(fn () => $delivery->updateInvoice($this->order, $this->invoiceStatus, $this->invoiceService, $this->invoiceParts, auth()->user(), [
+            'service_date' => $this->invoiceExtra['service_date'] ?? null, 'service_cents' => \App\Support\Money::parseBr((string) ($this->invoiceExtra['service_value'] ?? '')),
+            'parts_date' => $this->invoiceExtra['parts_date'] ?? null, 'parts_cents' => \App\Support\Money::parseBr((string) ($this->invoiceExtra['parts_value'] ?? '')),
+        ]))) {
             $this->dispatch('toast', message: 'Nota fiscal salva.', type: 'success');
             $this->order->refresh();
         }
@@ -478,7 +489,7 @@ new class extends Component
                 <button type="button" x-on:click="navigator.clipboard.writeText(@js($delivery->fiscalSummary($order))); copied = true; setTimeout(() => copied = false, 2000)" class="{{ $btnSecondary }} text-sm" data-test="resumo-fiscal"><i class="fas fa-copy"></i> <span x-text="copied ? 'Copiado' : 'Copiar resumo para o sistema fiscal'"></span></button>
             </div>
         </div>
-        <form wire:submit="saveInvoice" class="grid gap-3 sm:grid-cols-4 items-end">
+        <form wire:submit="saveInvoice" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end">
             <div>
                 <label class="{{ $labelClass }}" for="invoiceStatus">Situação</label>
                 <select id="invoiceStatus" wire:model="invoiceStatus" class="{{ $inputClass }}">
@@ -493,6 +504,28 @@ new class extends Component
             <div>
                 <label class="{{ $labelClass }}" for="invoiceParts">Nº nota de peças</label>
                 <input id="invoiceParts" type="text" wire:model="invoiceParts" maxlength="30" class="{{ $inputClass }}">
+            </div>
+            <div class="hidden lg:block"></div>
+            <div class="hidden lg:block"></div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="{{ $labelClass }}" for="invServDate">Data (serviço)</label>
+                    <input id="invServDate" type="date" wire:model="invoiceExtra.service_date" class="{{ $inputClass }}" data-test="nota-servico-data">
+                </div>
+                <div>
+                    <label class="{{ $labelClass }}" for="invServValue">Valor (R$)</label>
+                    <input id="invServValue" type="text" inputmode="decimal" wire:model="invoiceExtra.service_value" class="{{ $inputClass }}" data-test="nota-servico-valor">
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="{{ $labelClass }}" for="invPartsDate">Data (peças)</label>
+                    <input id="invPartsDate" type="date" wire:model="invoiceExtra.parts_date" class="{{ $inputClass }}" data-test="nota-pecas-data">
+                </div>
+                <div>
+                    <label class="{{ $labelClass }}" for="invPartsValue">Valor (R$)</label>
+                    <input id="invPartsValue" type="text" inputmode="decimal" wire:model="invoiceExtra.parts_value" class="{{ $inputClass }}" data-test="nota-pecas-valor">
+                </div>
             </div>
             <button type="submit" class="{{ $btnSecondary }}"><i class="fas fa-check"></i> Salvar</button>
         </form>

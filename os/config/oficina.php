@@ -67,6 +67,15 @@ return [
 
     // Conferência de compras (Financeiro > Compras). Padrões do sistema anterior (Node); o gestor muda em
     // Ajustes > Conferência de compras. O CNPJ da oficina é o das unidades (Ajustes > Oficina e numeração).
+    // Taxa de materiais (cola, estopa, limpa-contato…): linha "Materiais de oficina" no orçamento. Tudo em branco
+    // = desligada; o gestor escolhe o modo e os valores em Ajustes > Insumos. Nunca supor valor nem percentual.
+    'materials' => [
+        'mode' => null,                 // 'fixo' ou 'percentual'
+        'fixed_cents' => null,          // valor fixo por OS
+        'percent_hundredths' => null,   // percentual da mão de obra × 100 (5% = 500)
+        'cap_cents' => null,            // teto do percentual
+    ],
+
     'supplies' => [
         // Limite pré-aprovado de insumos por OS (centavos): vai no orçamento como "Insumos até R$ X".
         // Em branco ou zero = desligado (todo insumo lançado na execução vira adendo). Muda em Ajustes > Insumos.

@@ -20,7 +20,7 @@ class PurchaseAllocation extends Model
         'outra_empresa' => 'Outra empresa do grupo',
     ];
 
-    protected $fillable = ['purchase_invoice_item_id', 'destination', 'service_order_id', 'os_item_id', 'group_company_id', 'quantity', 'cost_cents', 'notes', 'created_by', 'charge_decision', 'charge_reason', 'charge_decided_by', 'charge_decided_at'];
+    protected $fillable = ['purchase_invoice_item_id', 'destination', 'service_order_id', 'os_item_id', 'group_company_id', 'supply_item_id', 'quantity', 'cost_cents', 'notes', 'created_by', 'charge_decision', 'charge_reason', 'charge_decided_by', 'charge_decided_at'];
 
     protected function casts(): array
     {
@@ -30,6 +30,12 @@ class PurchaseAllocation extends Model
     public function item(): BelongsTo
     {
         return $this->belongsTo(PurchaseInvoiceItem::class, 'purchase_invoice_item_id');
+    }
+
+    /** Item do catálogo de insumos que esta compra repõe (destino "estoque"). */
+    public function supplyItem(): BelongsTo
+    {
+        return $this->belongsTo(SupplyItem::class);
     }
 
     public function serviceOrder(): BelongsTo

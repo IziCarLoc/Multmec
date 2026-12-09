@@ -50,6 +50,11 @@ class ServiceOrder extends Model
         'invoice_status',
         'invoice_service_number',
         'invoice_parts_number',
+        'invoice_service_date',
+        'invoice_service_cents',
+        'invoice_parts_date',
+        'invoice_parts_cents',
+        'materials_fee_override_cents',
         'cancel_reason',
         'cancelled_at',
         'created_by',
@@ -121,6 +126,11 @@ class ServiceOrder extends Model
             'supplies_limit_cents' => 'integer',
             'supplies_answered_at' => 'datetime',
             'invoice_updated_at' => 'datetime',
+            'invoice_service_date' => DateOnly::class,
+            'invoice_parts_date' => DateOnly::class,
+            'invoice_service_cents' => 'integer',
+            'invoice_parts_cents' => 'integer',
+            'materials_fee_override_cents' => 'integer',
         ];
     }
 

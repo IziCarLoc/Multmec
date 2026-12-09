@@ -44,6 +44,9 @@ new class extends Component
     /** Limite pré-aprovado de insumos desta OS, em reais (vazio = o padrão de Ajustes; 0 = desligado). */
     public string $suppliesLimit = '';
 
+    /** Materiais de oficina nesta OS, em reais (vazio = a regra de Ajustes; 0 = não cobrar). */
+    public string $materialsFee = '';
+
     // Envio pelo WhatsApp (PDF) e link
     #[Locked]
     public ?string $preparedPath = null;
@@ -95,6 +98,7 @@ new class extends Component
         $this->paymentTerms = (string) $this->order->payment_terms;
         $this->budgetNotes = (string) $this->order->budget_notes;
         $this->suppliesLimit = $this->order->supplies_limit_cents === null ? '' : number_format($this->order->supplies_limit_cents / 100, 2, ',', '.');
+        $this->materialsFee = $this->order->materials_fee_override_cents === null ? '' : number_format($this->order->materials_fee_override_cents / 100, 2, ',', '.');
         $this->fillPrices();
     }
 
@@ -180,6 +184,7 @@ new class extends Component
             'payment_terms' => $this->paymentTerms,
             'budget_notes' => $this->budgetNotes,
             'supplies_limit_cents' => Money::parseBr($this->suppliesLimit),
+            'materials_fee_override_cents' => Money::parseBr($this->materialsFee),
         ], auth()->user()), 'expectedDate');
 
         if ($done) {
@@ -491,6 +496,11 @@ new class extends Component
                             Em branco usa o padrão; 0 desliga nesta OS. Dentro do limite, o insumo lançado na execução não pede novo aceite.
                             @if (Budgets::suppliesTerms($order)) Vai no orçamento: "{{ Budgets::suppliesText(Budgets::suppliesTerms($order)) }}" @else Nada sobre insumos vai neste orçamento. @endif
                         </p>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="{{ $labelClass }}" for="materialsFee">Materiais de oficina nesta OS (R$)</label>
+                        <input id="materialsFee" type="text" inputmode="decimal" wire:model="materialsFee" placeholder="{{ ($feeRule = app(\App\Services\Items\MaterialsFee::class)->byRule($order)) ? 'pela regra: '.$money($feeRule) : 'sem regra em Ajustes > Insumos (nada é cobrado)' }}" class="{{ $inputClass }}" data-test="taxa-materiais-os">
+                        <p class="mt-1 text-xs text-gray-500">Em branco segue a regra; 0 não cobra nesta OS. A linha "Materiais de oficina" aparece para o cliente no orçamento. Quem mudou fica registrado.</p>
                     </div>
                     <p class="text-xs text-gray-500 sm:col-span-2">Validade: {{ Settings::int('budget_validity_days') ?? 10 }} dias a partir do envio. Garantia de {{ Settings::int('warranty_days') ?? 90 }} dias (texto em Ajustes).</p>
                     <div class="sm:col-span-2 flex justify-end"><button type="submit" class="{{ $btnPrimary }}" data-test="salvar-condicoes"><i class="fas fa-check"></i> Salvar condições</button></div>

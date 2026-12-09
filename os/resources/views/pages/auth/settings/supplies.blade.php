@@ -34,12 +34,51 @@ new #[Title('Insumos')] class extends Component
 
     public string $noticeMax = '';
 
+    /** Taxa de materiais: modo ('' desligada, fixo, percentual), valor fixo, percentual e teto. */
+    public string $feeMode = '';
+
+    public string $feeFixed = '';
+
+    public string $feePercent = '';
+
+    public string $feeCap = '';
+
     public function mount(): void
     {
         $show = fn (?int $cents) => $cents === null ? '' : number_format($cents / 100, 2, ',', '.');
         $this->limit = $show(Settings::int('supplies.limit_cents'));
         $this->noticeMin = $show(Settings::int('supplies.notice_min_cents'));
         $this->noticeMax = $show(Settings::int('supplies.notice_max_cents'));
+        $this->feeMode = (string) Settings::get('materials.mode');
+        $this->feeFixed = $show(Settings::int('materials.fixed_cents'));
+        $this->feePercent = Settings::int('materials.percent_hundredths') === null ? '' : rtrim(rtrim(number_format(Settings::int('materials.percent_hundredths') / 100, 2, ',', ''), '0'), ',');
+        $this->feeCap = $show(Settings::int('materials.cap_cents'));
+    }
+
+    public function saveFee(): void
+    {
+        abort_unless(auth()->user()->can('gestor'), 403);
+        $mode = array_key_exists($this->feeMode, \App\Services\Items\MaterialsFee::MODES) ? $this->feeMode : '';
+        [$fixed, $cap] = [Money::parseBr($this->feeFixed), Money::parseBr($this->feeCap)];
+        $percent = trim($this->feePercent) === '' ? null : (int) round(((float) str_replace(',', '.', $this->feePercent)) * 100);
+
+        if ($mode === 'fixo' && ! $fixed) {
+            $this->addError('feeFixed', 'Informe o valor fixo de materiais por OS.');
+
+            return;
+        }
+
+        if ($mode === 'percentual' && (! $percent || $percent > 10000 || ! $cap)) {
+            $this->addError('feePercent', 'Informe o percentual da mão de obra (até 100) e o teto em reais.');
+
+            return;
+        }
+
+        Settings::set('materials.mode', $mode ?: null);
+        Settings::set('materials.fixed_cents', $fixed ?: null);
+        Settings::set('materials.percent_hundredths', $percent ?: null);
+        Settings::set('materials.cap_cents', $cap ?: null);
+        $this->dispatch('toast', message: 'Taxa de materiais salva. Vale para os próximos orçamentos.', type: 'success');
     }
 
     public function saveRules(): void
@@ -57,6 +96,13 @@ new #[Title('Insumos')] class extends Component
         Settings::set('supplies.notice_min_cents', $min);
         Settings::set('supplies.notice_max_cents', $max);
         $this->dispatch('toast', message: 'Regras dos insumos salvas.', type: 'success');
+    }
+
+    /** Saldo por item (compras para o estoque menos o que foi lançado nas OS). */
+    #[Computed]
+    public function stock(): array
+    {
+        return app(Supplies::class)->stock();
     }
 
     #[Computed]
@@ -107,6 +153,39 @@ new #[Title('Insumos')] class extends Component
     <a href="{{ route('settings') }}" wire:navigate class="text-sm text-brand-600 hover:underline"><i class="fas fa-arrow-left"></i> Ajustes</a>
     <h1 class="font-display font-extrabold text-3xl uppercase tracking-wide">Insumos</h1>
     <p class="text-sm text-gray-600 dark:text-gray-300">É a lista que o mecânico vê em "Usei mais alguma coisa" na execução (sem preço). O preço de venda daqui entra na OS sozinho. Item com "revisar" veio pronto e ainda está sem preço conferido.</p>
+
+    <form wire:submit="saveFee" class="{{ $cardClass }} p-4 space-y-3" data-test="taxa-materiais">
+        <h2 class="font-display font-bold text-xl uppercase tracking-wide">Taxa de materiais</h2>
+        <p class="text-xs text-gray-500">Para o que não se conta (cola, limpa-contato, estopa, cinta de nylon, produto de limpeza). Ligada, a linha "Materiais de oficina" entra sozinha em todo orçamento que tem serviço, à vista do cliente. O atendimento pode mudar o valor ou zerar em cada OS. Enquanto estiver em branco, nada é cobrado.</p>
+        <div class="grid gap-3 sm:grid-cols-4">
+            <div>
+                <label class="{{ $labelClass }}" for="feeMode">Como cobrar</label>
+                <select id="feeMode" wire:model.live="feeMode" class="{{ $inputClass }}" data-test="taxa-modo">
+                    @foreach (\App\Services\Items\MaterialsFee::MODES as $key => $label)
+                        <option value="{{ $key }}">{{ $label }}</option>
+                    @endforeach
+                </select>
+            </div>
+            @if ($feeMode === 'fixo')
+                <div>
+                    <label class="{{ $labelClass }}" for="feeFixed">Valor por OS (R$)</label>
+                    <input id="feeFixed" type="text" inputmode="decimal" wire:model="feeFixed" placeholder="preencher" class="{{ $inputClass }}" data-test="taxa-fixo">
+                    @error('feeFixed') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+            @elseif ($feeMode === 'percentual')
+                <div>
+                    <label class="{{ $labelClass }}" for="feePercent">% da mão de obra</label>
+                    <input id="feePercent" type="text" inputmode="decimal" wire:model="feePercent" placeholder="preencher" class="{{ $inputClass }}" data-test="taxa-percentual">
+                    @error('feePercent') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="{{ $labelClass }}" for="feeCap">Teto por OS (R$)</label>
+                    <input id="feeCap" type="text" inputmode="decimal" wire:model="feeCap" placeholder="preencher" class="{{ $inputClass }}" data-test="taxa-teto">
+                </div>
+            @endif
+        </div>
+        <div class="flex justify-end"><button type="submit" class="{{ $btnPrimary }}" data-test="salvar-taxa"><i class="fas fa-check"></i> Salvar taxa</button></div>
+    </form>
 
     <form wire:submit="saveRules" class="{{ $cardClass }} p-4 space-y-3" data-test="regras-miudos">
         <h2 class="font-display font-bold text-xl uppercase tracking-wide">Regras no orçamento</h2>
@@ -173,6 +252,9 @@ new #[Title('Insumos')] class extends Component
                         Venda: {{ $item->price_cents === null ? 'sem preço' : Money::brl($item->price_cents) }}
                         · Custo: {{ $item->cost_cents === null ? 'sem custo' : Money::brl($item->cost_cents) }}
                         · usado {{ $item->uses }}x
+                        @if (array_key_exists($item->id, $this->stock))
+                            · <span @class(['font-semibold', 'text-red-600' => $this->stock[$item->id] < 0]) data-test="saldo-{{ $item->id }}">saldo {{ rtrim(rtrim(number_format($this->stock[$item->id], 2, ',', '.'), '0'), ',') }} {{ $item->unit }}{{ $this->stock[$item->id] < 0 ? ' (negativo: falta lançar compra para o estoque)' : '' }}</span>
+                        @endif
                     </p>
                 </div>
                 <button type="button" wire:click="edit({{ $item->id }})" class="min-h-11 px-3 text-brand-600" title="Editar" data-test="editar-miudo-{{ $item->id }}"><i class="fas fa-pen"></i></button>
