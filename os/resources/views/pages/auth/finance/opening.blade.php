@@ -116,7 +116,7 @@ new #[Title('Saldo anterior')] class extends Component
 
     <section class="{{ $cardClass }} p-4 space-y-3" data-test="csv-saldo-anterior">
         <h2 class="font-display font-bold text-xl uppercase tracking-wide">Importar lista (CSV)</h2>
-        <p class="text-xs text-gray-500">Uma OS antiga por linha, nesta ordem de colunas: <span class="font-mono">{{ implode(';', OpeningBalances::COLUMNS) }}</span>. Data como 31/12/2026; valores como 1.234,56. A mesma linha não entra duas vezes. Primeiro o sistema mostra o que leu; só grava quando você confirmar.</p>
+        <p class="text-xs text-gray-500">Uma OS antiga por linha, nesta ordem de colunas: <span class="font-mono break-all">{{ implode(';', OpeningBalances::COLUMNS) }}</span>. Data como 31/12/2026; valores como 1.234,56. A mesma linha não entra duas vezes. Primeiro o sistema mostra o que leu; só grava quando você confirmar.</p>
         <div class="flex flex-wrap items-center gap-2">
             <input type="file" wire:model="csvFile" accept=".csv,text/csv,text/plain" class="text-sm" data-test="arquivo-csv">
             <button type="button" wire:click="readCsv" class="{{ $btnSecondary }}" data-test="ler-csv"><i class="fas fa-eye"></i> Ler arquivo</button>
